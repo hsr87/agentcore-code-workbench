@@ -103,6 +103,22 @@ resource "aws_vpc_security_group_ingress_rule" "endpoints_from_runtime" {
   to_port                      = 443
   referenced_security_group_id = aws_security_group.runtime.id
 }
+# private_dns_enabled makes every client in the VPC (EKS nodes included) resolve ECR, STS, Logs, KMS and EKS to these
+# endpoints. Admitting only the Runtime would time out image pulls and API calls for everything else in the cluster VPC
+# (observed: kubelet pulls of uncached images failed with i/o timeouts). The endpoints expose only AWS APIs that IAM
+# still authorizes, so admitting the VPC's own CIDRs widens nothing beyond what NAT would.
+data "aws_vpc" "cluster" {
+  count = local.use_endpoints ? 1 : 0
+  id    = var.vpc_id
+}
+resource "aws_vpc_security_group_ingress_rule" "endpoints_from_vpc" {
+  for_each          = local.use_endpoints ? toset([for a in data.aws_vpc.cluster[0].cidr_block_associations : a.cidr_block]) : toset([])
+  security_group_id = aws_security_group.endpoints[0].id
+  ip_protocol       = "tcp"
+  from_port         = 443
+  to_port           = 443
+  cidr_ipv4         = each.value
+}
 resource "aws_vpc_endpoint" "interface" {
   for_each            = local.use_endpoints ? toset(local.interface_endpoints) : toset([])
   vpc_id              = var.vpc_id

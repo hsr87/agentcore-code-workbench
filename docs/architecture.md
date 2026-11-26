@@ -66,6 +66,14 @@ Ordinary system Pods run on a separate system node group. Android nodes are isol
 
 The KVM device plugin discovers `/dev/kvm` and advertises one `devic.es/kvm` slot per node. A node without the device advertises no capacity, so emulator Pods are never scheduled onto it. The default node type is `m8i.2xlarge`, sized for the build container's memory. One emulator Pod is placed per node, so `count=2` requires two ready Android nodes.
 
+### Alternative measured: AgentCore Runtime Instances
+
+Since 2026-11-19 a Runtime Instances capacity provider can be created with `cpuOptions.nestedVirtualization = ENABLED`; every container agent on its instances then sees `/dev/kvm` read-write, even in the default `STANDARD` mode with all capabilities dropped. On 2026-11-26 that ran the API 30 emulator (about 35 s to boot on `m8i.2xlarge`), a Gradle build in a second runtime invoked with the same `runtimeSessionId` (same instance, shared capacity-provider volume), and the sample's Espresso tests, in us-east-1 and Seoul. Two emulator runtimes in one session also booted side by side, each in its own network namespace.
+
+How it would map onto this design: the EKS Job becomes a capacity-provider session, the emulator container and builder sidecar become two runtimes sharing that session, the Job's emptyDir becomes the capacity-provider volume, and the per-Job bearer token and port-forward become `InvokeAgentRuntime` with IAM. The instance, not a Pod, is the isolation unit, so one session must not mix users. Gaps measured: the emulator build in the API 34 image hangs there although it boots on plain EC2 with nested virtualization on the same kernel; there is no inbound path, so the live MJPEG view has no equivalent; and no `src/cwe` backend exists. Details: [verification-runtime-instances.md](verification-runtime-instances.md).
+
+### Pod security
+
 Only the device plugin DaemonSet is privileged. The emulator, device agent and builder containers are unprivileged, drop all capabilities, disable privilege escalation and use the default seccomp profile. The namespace enforces the `baseline` Pod Security Standard, which permits the emulator image to start as root but blocks privileged mode, host paths and host networking. Nodes require IMDSv2 with hop limit 1. Container isolation is weaker than microVM isolation and is not a multi-tenant boundary against hostile code.
 
 ## Connectivity and permissions
@@ -90,6 +98,7 @@ Create in the order storage → foundation → platform → runtime, then re-app
 ## Interfaces relied on
 
 - EC2 nested virtualization: `https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/amazon-ec2-nested-virtualization.html`
+- Runtime Instances nested virtualization (measurement only): `https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/runtime-instances-nested-virtualization.html`
 - EKS managed node launch templates: `https://docs.aws.amazon.com/eks/latest/userguide/launch-templates.html`
 - The `aws_launch_template` and `aws_bedrockagentcore_code_interpreter` resource schemas in the AWS provider
 - EKS VPC CNI network policy: `https://docs.aws.amazon.com/eks/latest/userguide/cni-network-policy.html`

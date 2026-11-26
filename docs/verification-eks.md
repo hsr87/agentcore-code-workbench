@@ -1,5 +1,7 @@
 # Verification report
 
+> Since 2026-11-19 the emulator can also run on AgentCore Runtime Instances with nested virtualization; that measurement is in [verification-runtime-instances.md](verification-runtime-instances.md). This report covers the EKS device lab, which remains the supported path.
+
 This codebase is a sample showing that an agent's Android development loop (build, install, interact, run instrumented tests, record the evidence and score the result) can be run on AgentCore Code Interpreter and EKS, deployed with Terraform. What follows was run on real AWS, first on 2026-09-10 and again on 2026-09-11 after the Terraform was hardened (KMS secret encryption, full control-plane logging, IAM policies narrowed to the Claude models and one bucket prefix, encrypted system node volume, TLS-only bucket policy, default-deny network policy); the scope and its limits are stated explicitly.
 
 ## Deployment under test

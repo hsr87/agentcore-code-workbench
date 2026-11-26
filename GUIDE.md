@@ -46,6 +46,8 @@ Everything passes through `DevSession` (`src/cwe/session.py`), so every command,
 
 The EKS side exists because Code Interpreter has no KVM, no custom images, no adjustable size and no managed session storage.
 
+AgentCore Runtime Instances (Runtime on EC2 in your account) gained nested virtualization on 2026-11-19. A measurement on 2026-11-26 ran the API 30 emulator, a Gradle build and the sample's Espresso tests there in us-east-1 and Seoul; the newer emulator in the API 34 image hung, and Instances have no inbound path for a live view. The device lab in this repository still runs on EKS. Results, the open issues and the lab that reproduces them are in [docs/verification-runtime-instances.md](docs/verification-runtime-instances.md).
+
 ## 1. Prerequisites and local setup
 
 | Requirement | Notes |
@@ -68,7 +70,7 @@ Install the package and confirm the offline suite passes. Nothing here touches A
 uv venv --python 3.12 .venv
 source .venv/bin/activate
 uv pip install -e '.[dev]'
-python -m pytest -q          # expect: 126 passed
+python -m pytest -q          # expect: 134 passed
 ```
 
 The suite covers the session and recording model, the agent harness and budget hooks, the workload agent (paths, downloads, archives, exec dedup), the Job manifests, the registry and lease logic, EKS token generation and the security guards. It uses fakes for AWS and Kubernetes and real local processes for the in-Pod agent.
@@ -247,7 +249,7 @@ terraform -chdir=infra/terraform/runtime output runtime_subnet_cidrs
 Values to decide:
 
 - `subnet_ids` or `private_subnets`: the Runtime's ENIs never get a public IP, so give it private subnets dedicated to it, either existing ones or two that the root creates. Do not reuse the EKS node subnets; `orchestrator_cidrs` would then admit every Pod in the cluster to the agent port.
-- `private_access`: `nat` (a NAT gateway, needs one Elastic IP) or `endpoints` (PrivateLink for Bedrock, AgentCore, STS, KMS, Logs, X-Ray, ECR and EKS plus S3 and DynamoDB gateway endpoints, no internet path). The image is pulled through the Runtime's ENI, so the ECR endpoints are not optional.
+- `private_access`: `nat` (a NAT gateway, needs one Elastic IP) or `endpoints` (PrivateLink for Bedrock, AgentCore, STS, KMS, Logs, X-Ray, ECR and EKS plus S3 and DynamoDB gateway endpoints, no internet path). The image is pulled through the Runtime's ENI, so the ECR endpoints are not optional. The interface endpoints use private DNS, so every client in the cluster VPC, EKS nodes included, resolves ECR, STS, Logs, KMS and EKS to them; their security group therefore admits HTTPS from the Runtime security group and from the VPC's own CIDR blocks. Before 2026-11-26 it admitted only the Runtime, and nodes in the same VPC could not pull images they had not cached; re-apply the `runtime` root if yours was created earlier.
 - `idle_runtime_session_timeout`: seconds before an idle microVM is released. Keep it at or below `CWE_SESSION_TIMEOUT_SECONDS` so the sandbox outlives the microVM. 1800 is a reasonable default; the verification used 300 to force a swap quickly.
 
 Put the printed CIDRs into `orchestrator_cidrs` of `infra/terraform/platform/terraform.tfvars` and re-apply the platform stage; until then the network policy does not admit the Runtime. The first VPC-mode Runtime in an account creates the `AWSServiceRoleForBedrockAgentCoreNetwork` service-linked role, so the applying principal needs `iam:CreateServiceLinkedRole`.
@@ -441,7 +443,7 @@ Capacity: one KVM slot per Android node, so two concurrent devices need `android
 | Workload Pod `Pending` | `build_desired_size`, node memory versus `WorkloadProfile.memory`, `ephemeral_storage` versus `build_volume_size`, namespace quota |
 | Android Pod `Pending` | `devic.es/kvm` capacity, node count, taints and tolerations |
 | CoreDNS `CrashLoopBackOff` on a fresh cluster, `coredns` addon stuck in `CREATING` | `network_policy_enforcing_mode = "strict"` before the platform stage created the `cwe-coredns` policy; apply the platform stage (CoreDNS recovers within a minute) and re-run the foundation apply, or create the cluster in `standard` mode first |
-| `ImagePullBackOff` | ECR image tag, node pull role, NAT or registry reachability |
+| `ImagePullBackOff` | ECR image tag, node pull role, NAT or registry reachability. An i/o timeout to a private address in the VPC on 443 means the `runtime` root's ECR endpoint is answering for the whole VPC; re-apply the `runtime` root so its security group admits the VPC CIDR |
 | Agent 401 / 403 | Token or `x-cwe-session` mismatch, or a stale tunnel from a previous session |
 | Emulator boot timeout | Emulator logs, `/dev/kvm`, whether the image serves ADB on 5555 |
 | Gradle failure | JDK in the image, HTTPS reachability of package repositories, `gradlew` present in the source |
@@ -480,8 +482,9 @@ Expired AWS credentials surface as `401 Unauthorized` or `The security token inc
 - `runtime/`: the Runtime container image and its payload reference.
 - `infra/terraform/`: `storage`, `foundation`, `platform`, `runtime`. `infra/build_images.py` builds and scans the images and writes `.env.eks`. `infra/verify_eks_security.py` audits a live deployment.
 - `examples/`: `quickstart.py` (sandbox and mock payment API), `workload_demo.py` and `java-service-sample/`, `runtime_workload_demo.py`, `android_quickstart.py`, `eks_demo.py` and `android-sample/`, `bring_your_own_agent.py`, `profiles/`, `criteria/`.
-- `tests/`: 126 regression tests that run without AWS.
-- `docs/`: architecture, the two verification reports with evidence, and `legacy/` for the earlier EC2 and CloudFormation path (with `scripts/legacy/` and `infra/cfn/`).
+- `tests/`: 134 regression tests that run without AWS.
+- `docs/`: architecture, the verification reports (EKS, workload, Seoul, Runtime Instances) with evidence, and `legacy/` for the earlier EC2 and CloudFormation path (with `scripts/legacy/` and `infra/cfn/`).
+- `scripts/runtime_instances_kvm/`: a self-contained lab that creates and deletes everything needed to run the emulator and a build on Runtime Instances with nested virtualization.
 
 ## 8. Limits and known gaps
 
@@ -493,7 +496,7 @@ Measured behaviour:
 | Prerequisite | Seoul | How checked |
 |---|---|---|
 | AgentCore Runtime (microVM), Code Interpreter | Available | Supported Regions table; control plane answers in the region |
-| AgentCore Runtime Instances | Not available (nine regions, Seoul not among them) | Supported Regions table, GA announcement |
+| AgentCore Runtime Instances | Available (re-checked 2026-11-26; the earlier nine-region list did not include Seoul). Nested virtualization and the Android emulator were measured there ([report](docs/verification-runtime-instances.md)) | Supported Regions table; a capacity provider and two runtimes created in the region |
 | PrivateLink `com.amazonaws.ap-northeast-2.bedrock-agentcore` plus the ten other endpoints the runtime root creates | Available | `aws ec2 describe-vpc-endpoint-services` |
 | `m8i.2xlarge` (nested virtualization), `r7i.2xlarge`, `m6i.large` | Offered | `aws ec2 describe-instance-type-offerings` |
 | EKS 1.35 | Supported | `aws eks describe-cluster-versions` |
@@ -512,6 +515,7 @@ What a production platform would add:
 - **Long invocations**: one Runtime invocation has a request limit; run long builds with `remote start` and poll `remote logs`.
 - **Agent choice**: the built-in loop is the Claude Agent SDK on Bedrock. The tool layer is an MCP server and can serve another agent; an adapter for a different CLI or framework is not included.
 - **Emulator image**: `deploy.sh --stage images --mirror-emulator` copies Google's public emulator image into ECR under an immutable tag; without `CWE_ANDROID_EMULATOR_IMAGE` the code falls back to the public image's mutable `latest` tag.
+- **Runtime Instances backend**: the emulator, a co-located Gradle builder and Espresso tests ran on Runtime Instances with nested virtualization ([report](docs/verification-runtime-instances.md)), but `src/cwe` has no backend for them. Porting would need the device agent behind `/invocations` instead of a port-forward, screenshots returned in responses instead of a live MJPEG stream, and an emulator build that boots there (the API 30 image's does, the API 34 image's hangs).
 - **Legacy path**: warm AMI baking and pre-booted emulator pools from the EC2 path were not ported; `cwe android-pool`, `infra/bake_ami.py` and `scripts/build_emulator_image.sh` belong to that path.
 
 ## 9. Clean up

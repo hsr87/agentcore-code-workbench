@@ -1,0 +1,381 @@
+{
+ "date": "2026-11-26",
+ "summary": "Android emulator and Gradle build on AgentCore Runtime Instances with nested virtualization (m8i.2xlarge, STANDARD containers).",
+ "capacity_provider": {
+  "instance_type": "m8i.2xlarge",
+  "cpuOptions.nestedVirtualization": "ENABLED",
+  "work_volume": "50 GiB gp3 at /mnt/work",
+  "lifecycle": {
+   "idleInstanceTimeout": 900,
+   "maxLifetime": 7200
+  }
+ },
+ "us-east-1": {
+  "full_loop": {
+   "region": "us-east-1",
+   "instance_type": "m8i.2xlarge",
+   "emulator_base": "cwe-eks-android-emulator:30-google-x64-20260911",
+   "builder_base": "cwe-eks-android-builder:v4-20260911",
+   "started": "2026-11-26T03:57:51Z",
+   "cold_first_invoke_sec": 104.27,
+   "diag": {
+    "kernel": "6.18.62-127.179.amzn2023.x86_64",
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "vcpus": 8,
+    "vmx_vcpus": 8,
+    "mem_total": "32313720 kB",
+    "dev_kvm": "open ok, KVM API 12",
+    "uid": 0,
+    "caps": {
+     "CapEff": "<account>0000",
+     "NoNewPrivs": "1",
+     "Seccomp": "2",
+     "Seccomp_filters": "1"
+    },
+    "accel_check": "accel: 0 KVM (version 12) is installed and usable. accel"
+   },
+   "kvmtest": {
+    "ok": true,
+    "final_exit": "HLT",
+    "io_exits": 1000,
+    "us_per_exit": 28.0
+   },
+   "boot": {
+    "running": true,
+    "exit": null,
+    "elapsed": 41.2,
+    "boot_sec": 36.7,
+    "hanging_thread_lines": []
+   },
+   "bench": {
+    "shell": {
+     "p50_ms": 117,
+     "p90_ms": 322,
+     "rc": [
+      0
+     ]
+    },
+    "tap": {
+     "p50_ms": 696,
+     "p90_ms": 1414,
+     "rc": [
+      0
+     ]
+    },
+    "key": {
+     "p50_ms": 631,
+     "p90_ms": 670,
+     "rc": [
+      0
+     ]
+    },
+    "launch": {
+     "p50_ms": 214,
+     "p90_ms": 340,
+     "rc": [
+      0
+     ]
+    },
+    "ui_tree": {
+     "p50_ms": 1559,
+     "p90_ms": 1647,
+     "rc": [
+      0
+     ]
+    },
+    "screenshot": {
+     "p50_ms": 472,
+     "p90_ms": 490,
+     "rc": [
+      0
+     ]
+    }
+   },
+   "warm_invoke_sec": [
+    0.69,
+    0.7,
+    0.71,
+    0.72,
+    0.76
+   ],
+   "screenshot_via_invoke": {
+    "bytes": 142066,
+    "client_sec": 1.65
+   },
+   "builder_diag": {
+    "kernel": "6.18.62-127.179.amzn2023.x86_64",
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "vcpus": 8,
+    "vmx_vcpus": 8,
+    "mem_total": "32313720 kB",
+    "dev_kvm": "open ok, KVM API 12",
+    "uid": 0,
+    "caps": {
+     "CapEff": "<account>0000",
+     "NoNewPrivs": "1",
+     "Seccomp": "2",
+     "Seccomp_filters": "1"
+    }
+   },
+   "builder_first_invoke_sec": 13.54,
+   "build": {
+    "rc": 0,
+    "sec": 63.9
+   },
+   "install_test": {
+    "ok": true,
+    "install_app": {
+     "rc": 0,
+     "sec": 0.17,
+     "tail": "Performing Streamed Install\nSuccess"
+    },
+    "install_test": {
+     "rc": 0,
+     "sec": 0.17,
+     "tail": "Performing Streamed Install\nSuccess"
+    },
+    "instrument": {
+     "rc": 0,
+     "sec": 6.43,
+     "tail": [
+      "",
+      "",
+      "INSTRUMENTATION_CODE: -1"
+     ]
+    }
+   }
+  },
+  "two_emulators_one_session": {
+   "emulator_base": "cwe-eks-android-emulator:30-google-x64-20260911",
+   "emulator_first_invoke_sec": 94.29,
+   "emulator2_first_invoke_sec": 5.98,
+   "emulator_boot": {
+    "running": true,
+    "exit": null,
+    "elapsed": 42.0,
+    "boot_sec": 37.3,
+    "hanging_thread_lines": []
+   },
+   "emulator2_boot": {
+    "running": true,
+    "exit": null,
+    "elapsed": 53.5,
+    "boot_sec": 49.5,
+    "hanging_thread_lines": []
+   }
+  },
+  "two_emulators_same_host_different_netns": true,
+  "privileged_boot": {
+   "running": true,
+   "exit": null,
+   "elapsed": 35.5,
+   "boot_sec": 32.0,
+   "hanging_thread_lines": []
+  },
+  "api34_image": {
+   "image": "emu-docker API 34 google_apis x86_64, emulator build 15917651",
+   "environment": {
+    "shm": "64 MiB",
+    "rlimits": {
+     "RLIMIT_MEMLOCK": "unlimited",
+     "RLIMIT_NOFILE": 1073741816,
+     "RLIMIT_NPROC": "unlimited",
+     "RLIMIT_AS": "unlimited"
+    },
+    "dev_kvm": "open ok, KVM API 12",
+    "accel_check": "accel: 0 KVM (version 12) is installed and usable. accel",
+    "caps": {
+     "CapEff": "<account>0000",
+     "NoNewPrivs": "1",
+     "Seccomp": "2",
+     "Seccomp_filters": "1"
+    }
+   },
+   "novulkan": {
+    "running": false,
+    "exit": -11,
+    "elapsed": 58.3,
+    "boot_sec": null,
+    "hanging_thread_lines": [
+     "ERROR        | detected a hanging thread 'QEMU2 CPU0 thread'. No response for 16394 ms",
+     "ERROR        | detected a hanging thread 'QEMU2 CPU1 thread'. No response for 16394 ms",
+     "ERROR        | detected a hanging thread 'QEMU2 CPU2 thread'. No response for 16394 ms"
+    ]
+   },
+   "nogpu": {
+    "running": false,
+    "exit": -11,
+    "elapsed": 58.2,
+    "boot_sec": null,
+    "hanging_thread_lines": [
+     "ERROR        | detected a hanging thread 'QEMU2 CPU0 thread'. No response for 19612 ms",
+     "ERROR        | detected a hanging thread 'QEMU2 CPU1 thread'. No response for 19612 ms",
+     "ERROR        | detected a hanging thread 'QEMU2 CPU2 thread'. No response for 19612 ms"
+    ]
+   },
+   "cores2": {
+    "running": false,
+    "exit": -11,
+    "elapsed": 58.4,
+    "boot_sec": null,
+    "hanging_thread_lines": [
+     "ERROR        | detected a hanging thread 'QEMU2 CPU0 thread'. No response for 19541 ms",
+     "ERROR        | detected a hanging thread 'QEMU2 CPU1 thread'. No response for 19541 ms",
+     "ERROR        | detected a hanging thread 'QEMU2 main loop'. No response for 15000 ms"
+    ]
+   },
+   "earlier_runs": "eks params with STANDARD and PRIVILEGED: same vCPU hang, SIGSEGV after about 60 s"
+  }
+ },
+ "ap-northeast-2": {
+  "full_loop": {
+   "region": "ap-northeast-2",
+   "instance_type": "m8i.2xlarge",
+   "emulator_base": "cwe-icn-android-emulator:30-google-x64-20260914",
+   "builder_base": "cwe-icn-android-builder:v1",
+   "started": "2026-11-26T04:02:11Z",
+   "cold_first_invoke_sec": 93.71,
+   "diag": {
+    "kernel": "6.18.62-127.179.amzn2023.x86_64",
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "vcpus": 8,
+    "vmx_vcpus": 8,
+    "mem_total": "32313712 kB",
+    "dev_kvm": "open ok, KVM API 12",
+    "uid": 0,
+    "caps": {
+     "CapEff": "<account>0000",
+     "NoNewPrivs": "1",
+     "Seccomp": "2",
+     "Seccomp_filters": "1"
+    },
+    "accel_check": "accel: 0 KVM (version 12) is installed and usable. accel"
+   },
+   "kvmtest": {
+    "ok": true,
+    "final_exit": "HLT",
+    "io_exits": 1000,
+    "us_per_exit": 30.0
+   },
+   "boot": {
+    "running": true,
+    "exit": null,
+    "elapsed": 36.8,
+    "boot_sec": 34.8,
+    "hanging_thread_lines": []
+   },
+   "bench": {
+    "shell": {
+     "p50_ms": 19,
+     "p90_ms": 44,
+     "rc": [
+      0
+     ]
+    },
+    "tap": {
+     "p50_ms": 760,
+     "p90_ms": 2156,
+     "rc": [
+      0
+     ]
+    },
+    "key": {
+     "p50_ms": 606,
+     "p90_ms": 732,
+     "rc": [
+      0
+     ]
+    },
+    "launch": {
+     "p50_ms": 84,
+     "p90_ms": 467,
+     "rc": [
+      0
+     ]
+    },
+    "ui_tree": {
+     "p50_ms": 1556,
+     "p90_ms": 1648,
+     "rc": [
+      0
+     ]
+    },
+    "screenshot": {
+     "p50_ms": 427,
+     "p90_ms": 463,
+     "rc": [
+      0
+     ]
+    }
+   },
+   "warm_invoke_sec": [
+    0.12,
+    0.15,
+    0.15,
+    0.17,
+    0.21
+   ],
+   "screenshot_via_invoke": {
+    "bytes": 142544,
+    "client_sec": 0.56
+   },
+   "builder_diag": {
+    "kernel": "6.18.62-127.179.amzn2023.x86_64",
+    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
+    "vcpus": 8,
+    "vmx_vcpus": 8,
+    "mem_total": "32313712 kB",
+    "dev_kvm": "open ok, KVM API 12",
+    "uid": 0,
+    "caps": {
+     "CapEff": "<account>0000",
+     "NoNewPrivs": "1",
+     "Seccomp": "2",
+     "Seccomp_filters": "1"
+    }
+   },
+   "builder_first_invoke_sec": 12.85,
+   "build": {
+    "rc": 0,
+    "sec": 76.0
+   },
+   "install_test": {
+    "ok": true,
+    "install_app": {
+     "rc": 0,
+     "sec": 0.16,
+     "tail": "Performing Streamed Install\nSuccess"
+    },
+    "install_test": {
+     "rc": 0,
+     "sec": 0.2,
+     "tail": "Performing Streamed Install\nSuccess"
+    },
+    "instrument": {
+     "rc": 0,
+     "sec": 6.2,
+     "tail": [
+      "",
+      "",
+      "INSTRUMENTATION_CODE: -1"
+     ]
+    }
+   }
+  }
+ },
+ "ec2_control": {
+  "setup": "plain EC2 m8i.2xlarge, nested virtualization enabled, AL2023, docker run --device /dev/kvm, same EMULATOR_PARAMS",
+  "results": [
+   {
+    "kernel": "6.12.115",
+    "api34": "booted in 60 s",
+    "api30": "booted in 55 s"
+   },
+   {
+    "kernel": "6.18.62",
+    "api34": "booted in 62 s",
+    "api30": "booted in 53 s"
+   }
+  ]
+ }
+}
