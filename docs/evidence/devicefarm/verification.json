@@ -1,0 +1,621 @@
+{
+ "date": "2026-11-26",
+ "region": "us-west-2",
+ "client_location": "Korea (laptop)",
+ "device_connect": "v1.0.0",
+ "sample": "examples/android-sample, espresso-core 3.7.0, androidx.test.ext:junit 1.3.0",
+ "note": "single-run measurements; account ids, ARNs and device serials removed",
+ "session_ready_sec": {
+  "emulator_pixel10_android16": [
+   42.4,
+   32.7
+  ],
+  "physical_pixel10_android16": [
+   64.2
+  ]
+ },
+ "emu16": {
+  "device": "Google Pixel 10 Emulator Android 16",
+  "props": {
+   "ro.product.model": "sdk_gphone64_x86_64",
+   "ro.build.version.release": "16",
+   "ro.build.version.sdk": "36",
+   "ro.kernel.qemu": "1",
+   "ro.boot.qemu": "1"
+  },
+  "local_mac_in_korea": {
+   "attach_sec": 2.26,
+   "install_test": {
+    "ok": true,
+    "install_app": {
+     "sec": 1.99,
+     "rc": 0
+    },
+    "install_test": {
+     "sec": 1.3,
+     "rc": 0
+    },
+    "instrument": {
+     "sec": 5.48,
+     "rc": 0
+    }
+   },
+   "instrument_tail": "tream=\n\nTime: 4.611\n\nOK (2 tests)\n\n\nINSTRUMENTATION_CODE: -1",
+   "adb_p50_p90_ms": {
+    "shell": [
+     576,
+     602
+    ],
+    "tap": [
+     553,
+     567
+    ],
+    "key": [
+     555,
+     589
+    ],
+    "launch": [
+     559,
+     583
+    ],
+    "ui_tree": [
+     2190,
+     2213
+    ],
+    "screenshot": [
+     542,
+     581
+    ]
+   }
+  },
+  "agentcore_runtime_us_west_2": {
+   "diag": {
+    "arch": "aarch64",
+    "kernel": "6.1.189-236.400.amzn2023.aarch64.microvm",
+    "dev_kvm": false,
+    "cpus": 2,
+    "adb": [
+     "Android Debug Bridge version 1.0.41",
+     "Version 29.0.6-debian"
+    ],
+    "devicefarm_connect": "devicefarm-connect version v1.0.0"
+   },
+   "first_invoke_sec": 2.95,
+   "attach_invoke_sec": 1.29,
+   "install_test": {
+    "ok": true,
+    "install_app": {
+     "sec": 1.68,
+     "rc": 0
+    },
+    "install_test": {
+     "sec": 0.35,
+     "rc": 0
+    },
+    "instrument": {
+     "sec": 4.92,
+     "rc": 0
+    }
+   },
+   "install_test_invoke_sec": 7.49,
+   "adb_p50_p90_ms_inside_runtime": {
+    "shell": [
+     57,
+     80
+    ],
+    "tap": [
+     69,
+     98
+    ],
+    "key": [
+     64,
+     90
+    ],
+    "launch": [
+     111,
+     463
+    ],
+    "ui_tree": [
+     1998,
+     2013
+    ],
+    "screenshot": [
+     314,
+     318
+    ]
+   },
+   "warm_invoke_from_korea_sec": [
+    0.53,
+    0.6,
+    0.6,
+    0.61,
+    0.62
+   ],
+   "screenshot_via_invoke_from_korea": [
+    {
+     "client_sec": 1.43,
+     "adb_sec": 0.31,
+     "bytes": 79839
+    },
+    {
+     "client_sec": 1.3,
+     "adb_sec": 0.31,
+     "bytes": 79839
+    },
+    {
+     "client_sec": 1.26,
+     "adb_sec": 0.32,
+     "bytes": 79839
+    },
+    {
+     "client_sec": 1.27,
+     "adb_sec": 0.31,
+     "bytes": 79839
+    },
+    {
+     "client_sec": 1.35,
+     "adb_sec": 0.31,
+     "bytes": 79839
+    }
+   ]
+  }
+ },
+ "real16": {
+  "device": "Google Pixel 10 Android 16",
+  "props": {
+   "ro.product.model": "Pixel 10",
+   "ro.build.version.release": "16",
+   "ro.build.version.sdk": "36",
+   "ro.kernel.qemu": "",
+   "ro.boot.qemu": ""
+  },
+  "local_mac_in_korea": {
+   "attach_sec": 2.45,
+   "install_test": {
+    "ok": true,
+    "install_app": {
+     "sec": 4.83,
+     "rc": 0
+    },
+    "install_test": {
+     "sec": 1.58,
+     "rc": 0
+    },
+    "instrument": {
+     "sec": 3.21,
+     "rc": 0
+    }
+   },
+   "instrument_tail": "tream=\n\nTime: 2.199\n\nOK (2 tests)\n\n\nINSTRUMENTATION_CODE: -1",
+   "adb_p50_p90_ms": {
+    "shell": [
+     557,
+     567
+    ],
+    "tap": [
+     553,
+     633
+    ],
+    "key": [
+     558,
+     582
+    ],
+    "launch": [
+     578,
+     622
+    ],
+    "ui_tree": [
+     2626,
+     2723
+    ],
+    "screenshot": [
+     772,
+     865
+    ]
+   }
+  },
+  "agentcore_runtime_us_west_2": {
+   "diag": {
+    "arch": "aarch64",
+    "kernel": "6.1.189-236.400.amzn2023.aarch64.microvm",
+    "dev_kvm": false,
+    "cpus": 2,
+    "adb": [
+     "Android Debug Bridge version 1.0.41",
+     "Version 29.0.6-debian"
+    ],
+    "devicefarm_connect": "devicefarm-connect version v1.0.0"
+   },
+   "first_invoke_sec": 2.74,
+   "attach_invoke_sec": 1.57,
+   "install_test": {
+    "ok": true,
+    "install_app": {
+     "sec": 0.93,
+     "rc": 0
+    },
+    "install_test": {
+     "sec": 0.27,
+     "rc": 0
+    },
+    "instrument": {
+     "sec": 3.08,
+     "rc": 0
+    }
+   },
+   "install_test_invoke_sec": 4.85,
+   "adb_p50_p90_ms_inside_runtime": {
+    "shell": [
+     69,
+     75
+    ],
+    "tap": [
+     79,
+     96
+    ],
+    "key": [
+     113,
+     134
+    ],
+    "launch": [
+     123,
+     141
+    ],
+    "ui_tree": [
+     2377,
+     2397
+    ],
+    "screenshot": [
+     620,
+     721
+    ]
+   },
+   "warm_invoke_from_korea_sec": [
+    0.53,
+    0.56,
+    0.57,
+    0.59,
+    0.6
+   ],
+   "screenshot_via_invoke_from_korea": [
+    {
+     "client_sec": 1.66,
+     "adb_sec": 0.7,
+     "bytes": 90760
+    },
+    {
+     "client_sec": 1.64,
+     "adb_sec": 0.6,
+     "bytes": 91360
+    },
+    {
+     "client_sec": 1.56,
+     "adb_sec": 0.55,
+     "bytes": 90762
+    },
+    {
+     "client_sec": 1.48,
+     "adb_sec": 0.54,
+     "bytes": 91192
+    },
+    {
+     "client_sec": 1.57,
+     "adb_sec": 0.64,
+     "bytes": 91808
+    }
+   ]
+  }
+ },
+ "batch_virtual": {
+  "mode": "batch",
+  "upload_sec": 11.5,
+  "run_wall_sec": 64.3,
+  "result": "PASSED",
+  "counters": {
+   "total": 12,
+   "passed": 12,
+   "failed": 0,
+   "warned": 0,
+   "errored": 0,
+   "stopped": 0,
+   "skipped": 0
+  },
+  "device_minutes": {
+   "total": 0.96,
+   "metered": 0.6,
+   "unmetered": 0.0
+  },
+  "jobs": [
+   {
+    "device": "Google Pixel 10 Emulator",
+    "os": "16",
+    "result": "PASSED",
+    "counters": {
+     "total": 4,
+     "passed": 4,
+     "failed": 0,
+     "warned": 0,
+     "errored": 0,
+     "stopped": 0,
+     "skipped": 0
+    },
+    "job_sec": 51.4,
+    "device_minutes": {
+     "total": 0.35,
+     "metered": 0.2,
+     "unmetered": 0.0
+    },
+    "suites": [
+     {
+      "name": "Setup Suite",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "com.example.cwesample.CounterInstrumentedTest",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "Teardown Suite",
+      "result": "PASSED",
+      "sec": null
+     }
+    ],
+    "artifacts": [
+     "DEVICE_LOG.logcat",
+     "INSTRUMENTATION_OUTPUT.AndroidFileExtensions.instrumentation_output",
+     "VIDEO.mp4"
+    ]
+   },
+   {
+    "device": "Google Pixel 10 Emulator",
+    "os": "17",
+    "result": "PASSED",
+    "counters": {
+     "total": 4,
+     "passed": 4,
+     "failed": 0,
+     "warned": 0,
+     "errored": 0,
+     "stopped": 0,
+     "skipped": 0
+    },
+    "job_sec": 34.8,
+    "device_minutes": {
+     "total": 0.28,
+     "metered": 0.2,
+     "unmetered": 0.0
+    },
+    "suites": [
+     {
+      "name": "Setup Suite",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "com.example.cwesample.CounterInstrumentedTest",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "Teardown Suite",
+      "result": "PASSED",
+      "sec": null
+     }
+    ],
+    "artifacts": [
+     "DEVICE_LOG.logcat",
+     "INSTRUMENTATION_OUTPUT.AndroidFileExtensions.instrumentation_output",
+     "VIDEO.mp4"
+    ]
+   },
+   {
+    "device": "Google Pixel Tablet Emulator",
+    "os": "17",
+    "result": "PASSED",
+    "counters": {
+     "total": 4,
+     "passed": 4,
+     "failed": 0,
+     "warned": 0,
+     "errored": 0,
+     "stopped": 0,
+     "skipped": 0
+    },
+    "job_sec": 43.5,
+    "device_minutes": {
+     "total": 0.33,
+     "metered": 0.2,
+     "unmetered": 0.0
+    },
+    "suites": [
+     {
+      "name": "Setup Suite",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "com.example.cwesample.CounterInstrumentedTest",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "Teardown Suite",
+      "result": "PASSED",
+      "sec": null
+     }
+    ],
+    "artifacts": [
+     "DEVICE_LOG.logcat",
+     "INSTRUMENTATION_OUTPUT.AndroidFileExtensions.instrumentation_output",
+     "VIDEO.mp4"
+    ]
+   }
+  ]
+ },
+ "batch_physical": {
+  "mode": "batch",
+  "upload_sec": 11.5,
+  "run_wall_sec": 190.2,
+  "result": "PASSED",
+  "counters": {
+   "total": 12,
+   "passed": 12,
+   "failed": 0,
+   "warned": 0,
+   "errored": 0,
+   "stopped": 0,
+   "skipped": 0
+  },
+  "device_minutes": {
+   "total": 1.26,
+   "metered": 0.72,
+   "unmetered": 0.0
+  },
+  "jobs": [
+   {
+    "device": "Google Pixel 10",
+    "os": "16",
+    "result": "PASSED",
+    "counters": {
+     "total": 4,
+     "passed": 4,
+     "failed": 0,
+     "warned": 0,
+     "errored": 0,
+     "stopped": 0,
+     "skipped": 0
+    },
+    "job_sec": null,
+    "device_minutes": {
+     "total": 0.43,
+     "metered": 0.24,
+     "unmetered": 0.0
+    },
+    "suites": [
+     {
+      "name": "Setup Suite",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "com.example.cwesample.CounterInstrumentedTest",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "Teardown Suite",
+      "result": "PASSED",
+      "sec": null
+     }
+    ],
+    "artifacts": [
+     "DEVICE_LOG.logcat",
+     "INSTRUMENTATION_OUTPUT.AndroidFileExtensions.instrumentation_output",
+     "RAW_FILE.txt",
+     "VIDEO.mp4"
+    ]
+   },
+   {
+    "device": "Google Pixel 9 Pro",
+    "os": "15",
+    "result": "PASSED",
+    "counters": {
+     "total": 4,
+     "passed": 4,
+     "failed": 0,
+     "warned": 0,
+     "errored": 0,
+     "stopped": 0,
+     "skipped": 0
+    },
+    "job_sec": null,
+    "device_minutes": {
+     "total": 0.4,
+     "metered": 0.24,
+     "unmetered": 0.0
+    },
+    "suites": [
+     {
+      "name": "Setup Suite",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "com.example.cwesample.CounterInstrumentedTest",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "Teardown Suite",
+      "result": "PASSED",
+      "sec": null
+     }
+    ],
+    "artifacts": [
+     "DEVICE_LOG.logcat",
+     "INSTRUMENTATION_OUTPUT.AndroidFileExtensions.instrumentation_output",
+     "RAW_FILE.txt",
+     "VIDEO.mp4"
+    ]
+   },
+   {
+    "device": "Samsung Galaxy S25",
+    "os": "16",
+    "result": "PASSED",
+    "counters": {
+     "total": 4,
+     "passed": 4,
+     "failed": 0,
+     "warned": 0,
+     "errored": 0,
+     "stopped": 0,
+     "skipped": 0
+    },
+    "job_sec": null,
+    "device_minutes": {
+     "total": 0.43,
+     "metered": 0.23,
+     "unmetered": 0.0
+    },
+    "suites": [
+     {
+      "name": "Setup Suite",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "com.example.cwesample.CounterInstrumentedTest",
+      "result": "PASSED",
+      "sec": null
+     },
+     {
+      "name": "Teardown Suite",
+      "result": "PASSED",
+      "sec": null
+     }
+    ],
+    "artifacts": [
+     "DEVICE_LOG.logcat",
+     "INSTRUMENTATION_OUTPUT.AndroidFileExtensions.instrumentation_output",
+     "RAW_FILE.txt",
+     "VIDEO.mp4"
+    ]
+   }
+  ]
+ },
+ "batch_espresso_3_6_1_on_emulator_android16": {
+  "result": "FAILED",
+  "counters": {
+   "total": 4,
+   "passed": 2,
+   "failed": 2,
+   "warned": 0,
+   "errored": 0,
+   "stopped": 0,
+   "skipped": 0
+  },
+  "cause": "java.lang.NoSuchMethodException: android.hardware.input.InputManager.getInstance (Espresso 3.6.1 on the API 36 emulator image); the physical Pixel 10 on Android 16 passed with the same APKs"
+ }
+}

@@ -1,0 +1,14 @@
+# AgentCore Runtime (microVM, linux/arm64) image: Python, adb and the Device Connect bridge. No emulator, no KVM.
+# Built by lab.py: finch build --platform linux/arm64. The context holds devicefarm-connect (linux_arm64 release
+# binary, checked against the release SHA256SUMS), the sample APKs, adbkit.py and agent.py.
+FROM public.ecr.aws/docker/library/debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends adb python3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY devicefarm-connect /usr/local/bin/devicefarm-connect
+COPY apks/ /opt/cwe/apks/
+COPY adbkit.py agent.py /app/
+ENV PYTHONUNBUFFERED=1 HOME=/tmp
+WORKDIR /app
+EXPOSE 8080
+CMD ["python3", "/app/agent.py"]

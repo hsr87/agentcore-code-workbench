@@ -1,6 +1,6 @@
 # End-to-end guide
 
-Everything needed to take this repository from a clean checkout to a working deployment, run sessions on it, host the agent on AgentCore Runtime, operate it, and tear it down. [README.md](README.md) is the summary; [docs/architecture.md](docs/architecture.md) explains the design; the three verification reports ([Android](docs/verification-eks.md), [workload and Runtime](docs/verification-workload.md), [fresh deployment in Seoul](docs/verification-seoul.md)) show what was actually run.
+Everything needed to take this repository from a clean checkout to a working deployment, run sessions on it, host the agent on AgentCore Runtime, operate it, and tear it down. [README.md](README.md) is the summary; [docs/architecture.md](docs/architecture.md) explains the design; the three verification reports ([Android](docs/verification-eks.md), [workload and Runtime](docs/verification-workload.md), [fresh deployment in Seoul](docs/verification-seoul.md)) show what was actually run. Two more reports measure alternatives to the EKS device lab ([Runtime Instances](docs/verification-runtime-instances.md), [Device Farm](docs/verification-devicefarm.md)), compared in [docs/android-device-options.md](docs/android-device-options.md).
 
 Contents
 
@@ -48,6 +48,8 @@ The EKS side exists because Code Interpreter has no KVM, no custom images, no ad
 
 AgentCore Runtime Instances (Runtime on EC2 in your account) gained nested virtualization on 2026-11-19. A measurement on 2026-11-26 ran the API 30 emulator, a Gradle build and the sample's Espresso tests there in us-east-1 and Seoul; the newer emulator in the API 34 image hung, and Instances have no inbound path for a live view. The device lab in this repository still runs on EKS. Results, the open issues and the lab that reproduces them are in [docs/verification-runtime-instances.md](docs/verification-runtime-instances.md).
 
+AWS Device Farm needs no KVM at all: with Device Connect an ordinary Runtime microVM ran `adb` against Device Farm physical devices and emulators in us-west-2 and passed the same tests on 2026-11-26, and batch runs passed them on six devices. See [docs/verification-devicefarm.md](docs/verification-devicefarm.md) and the comparison of all options in [docs/android-device-options.md](docs/android-device-options.md).
+
 ## 1. Prerequisites and local setup
 
 | Requirement | Notes |
@@ -70,7 +72,7 @@ Install the package and confirm the offline suite passes. Nothing here touches A
 uv venv --python 3.12 .venv
 source .venv/bin/activate
 uv pip install -e '.[dev]'
-python -m pytest -q          # expect: 134 passed
+python -m pytest -q          # expect: 143 passed
 ```
 
 The suite covers the session and recording model, the agent harness and budget hooks, the workload agent (paths, downloads, archives, exec dedup), the Job manifests, the registry and lease logic, EKS token generation and the security guards. It uses fakes for AWS and Kubernetes and real local processes for the in-Pod agent.
@@ -482,9 +484,10 @@ Expired AWS credentials surface as `401 Unauthorized` or `The security token inc
 - `runtime/`: the Runtime container image and its payload reference.
 - `infra/terraform/`: `storage`, `foundation`, `platform`, `runtime`. `infra/build_images.py` builds and scans the images and writes `.env.eks`. `infra/verify_eks_security.py` audits a live deployment.
 - `examples/`: `quickstart.py` (sandbox and mock payment API), `workload_demo.py` and `java-service-sample/`, `runtime_workload_demo.py`, `android_quickstart.py`, `eks_demo.py` and `android-sample/`, `bring_your_own_agent.py`, `profiles/`, `criteria/`.
-- `tests/`: 134 regression tests that run without AWS.
-- `docs/`: architecture, the verification reports (EKS, workload, Seoul, Runtime Instances) with evidence, and `legacy/` for the earlier EC2 and CloudFormation path (with `scripts/legacy/` and `infra/cfn/`).
+- `tests/`: 143 regression tests that run without AWS.
+- `docs/`: architecture, the verification reports (EKS, workload, Seoul, Runtime Instances, Device Farm) with evidence, the comparison of Android device options (`android-device-options.md`), and `legacy/` for the earlier EC2 and CloudFormation path (with `scripts/legacy/` and `infra/cfn/`).
 - `scripts/runtime_instances_kvm/`: a self-contained lab that creates and deletes everything needed to run the emulator and a build on Runtime Instances with nested virtualization.
+- `scripts/devicefarm_lab/`: the same for AWS Device Farm: Device Connect from a laptop and from an AgentCore Runtime, and batch instrumentation runs.
 
 ## 8. Limits and known gaps
 
@@ -497,6 +500,7 @@ Measured behaviour:
 |---|---|---|
 | AgentCore Runtime (microVM), Code Interpreter | Available | Supported Regions table; control plane answers in the region |
 | AgentCore Runtime Instances | Available (re-checked 2026-11-26; the earlier nine-region list did not include Seoul). Nested virtualization and the Android emulator were measured there ([report](docs/verification-runtime-instances.md)) | Supported Regions table; a capacity provider and two runtimes created in the region |
+| AWS Device Farm (Device Connect, physical devices and emulators) | Not offered; us-west-2 only. A Seoul agent can still drive devices there, with a trans-Pacific round trip per action ([report](docs/verification-devicefarm.md)) | Device Farm and Device Connect documentation |
 | PrivateLink `com.amazonaws.ap-northeast-2.bedrock-agentcore` plus the ten other endpoints the runtime root creates | Available | `aws ec2 describe-vpc-endpoint-services` |
 | `m8i.2xlarge` (nested virtualization), `r7i.2xlarge`, `m6i.large` | Offered | `aws ec2 describe-instance-type-offerings` |
 | EKS 1.35 | Supported | `aws eks describe-cluster-versions` |
@@ -516,6 +520,7 @@ What a production platform would add:
 - **Agent choice**: the built-in loop is the Claude Agent SDK on Bedrock. The tool layer is an MCP server and can serve another agent; an adapter for a different CLI or framework is not included.
 - **Emulator image**: `deploy.sh --stage images --mirror-emulator` copies Google's public emulator image into ECR under an immutable tag; without `CWE_ANDROID_EMULATOR_IMAGE` the code falls back to the public image's mutable `latest` tag.
 - **Runtime Instances backend**: the emulator, a co-located Gradle builder and Espresso tests ran on Runtime Instances with nested virtualization ([report](docs/verification-runtime-instances.md)), but `src/cwe` has no backend for them. Porting would need the device agent behind `/invocations` instead of a port-forward, screenshots returned in responses instead of a live MJPEG stream, and an emulator build that boots there (the API 30 image's does, the API 34 image's hangs).
+- **Device Farm backend**: an AgentCore Runtime drove Device Farm devices through Device Connect and Device Farm batch runs passed the tests ([report](docs/verification-devicefarm.md)), but `src/cwe` has no backend for it. Device Farm is in us-west-2 only, so Seoul deployments would drive devices across the Pacific.
 - **Legacy path**: warm AMI baking and pre-booted emulator pools from the EC2 path were not ported; `cwe android-pool`, `infra/bake_ami.py` and `scripts/build_emulator_image.sh` belong to that path.
 
 ## 9. Clean up
