@@ -10,6 +10,7 @@ environment; requests for one runtime session are serialized within a process as
   {"action": "task", "text": "Add input validation to app.py and make tests pass"}
   {"action": "workload", "profile": {"memory": "24Gi", "ephemeral_storage": "100Gi"}}
   {"action": "remote", "type": "exec", "input": "./gradlew build", "timeout": 1800}
+  {"action": "android", "profile": {"device": "Google Pixel 10:16"}}   (CWE_ANDROID_BACKEND picks EKS or Device Farm)
   {"action": "evaluate", "criteria": {...}, "task": "..."}
   {"action": "snapshot"} / {"action": "events"} / {"action": "status"} / {"action": "close"}
 """
@@ -143,7 +144,7 @@ def _status(sess) -> dict[str, Any]:
     return {"session_id": sess.info.session_id, "status": sess.info.status, "sandbox_session_id": sess.info.sandbox_session_id,
             "workspace_path": sess.info.workspace_path, "runs": len(sess.info.runs), "process": _PROCESS,
             "workload": {k: v for k, v in next((h for h in hosts if h["kind"] == "workload"), {}).items() if k != "token"} or None,
-            "android": {k: v for k, v in next((h for h in hosts if h["kind"] == "android"), {}).items() if k != "tokens"} or None}
+            "android": {k: v for k, v in next((h for h in hosts if h["kind"] in ("android", "android-devicefarm")), {}).items() if k != "tokens"} or None}
 
 
 @app.entrypoint
@@ -192,6 +193,13 @@ def _invoke(payload: dict[str, Any], context, rid: str, lease) -> dict[str, Any]
                     raise
             _remember(rid, sess, lease)
         return {"session_id": sess.info.session_id, "workload": _status(sess)["workload"], "health": sess.workload.health()}
+    if action == "android":
+        from cwe.android import AndroidEmulatorProfile
+
+        if sess.device is None:
+            sess.start_android(AndroidEmulatorProfile.model_validate(payload.get("profile") or {}))
+            _remember(rid, sess, lease)
+        return {"session_id": sess.info.session_id, "android": _status(sess)["android"], "health": sess.device.health()}
     if action == "remote":
         t = payload.get("type", "exec")
         if t == "exec":

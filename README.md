@@ -12,7 +12,7 @@ The answer is not to build in the microVM. The agent stays on AgentCore; a `Work
 
 Runtime Instances (EC2-backed Runtime, now offered in Seoul too) are a second option since AWS added nested virtualization to them on 2026-11-19. Measured here: `/dev/kvm` reaches an unprivileged container, the API 30 emulator boots in about 35 s, a builder runtime on the same instance builds the sample app, and its Espresso tests pass. Not working yet: the newer emulator build in the API 34 image hangs, and there is no inbound path for a live view. This repository's Android code path still uses EKS; see [the Runtime Instances report](docs/verification-runtime-instances.md) for the full list.
 
-AWS Device Farm is a third option that needs no KVM at all. With Device Connect (2026-11-23) the agent runs `adb` inside an ordinary Runtime microVM against a Device Farm physical device or emulator: install and Espresso passed on both, and each action took 60 to 120 ms from a Runtime in us-west-2. Device Farm batch runs cover regression tests across many devices. Device Farm is only in us-west-2. [docs/android-device-options.md](docs/android-device-options.md) compares all four options with an architecture for each.
+AWS Device Farm is a third option that needs no KVM at all. With Device Connect (2026-11-23) the agent runs `adb` inside an ordinary Runtime microVM against a Device Farm physical device or emulator: install and Espresso passed on both, and each action took 60 to 120 ms from a Runtime in us-west-2. Device Farm batch runs cover regression tests across many devices. Device Farm is only in us-west-2. `CWE_ANDROID_BACKEND=devicefarm` makes it a backend here: the session's EKS workload Pod builds the app, and a Device Farm device installs it and runs the tests; that path passed end to end on 2026-11-26 ([report](docs/verification-devicefarm.md#backend-end-to-end)). [docs/android-device-options.md](docs/android-device-options.md) compares all four options with an architecture for each.
 
 ## Architecture
 
@@ -42,7 +42,7 @@ Design details are in [docs/architecture.md](docs/architecture.md).
 ```bash
 uv venv --python 3.12 .venv && source .venv/bin/activate
 uv pip install -e '.[dev]'
-python -m pytest -q                      # 143 tests, no AWS needed
+python -m pytest -q                      # 157 tests, no AWS needed
 
 ./scripts/deploy.sh --stage storage --apply
 ./scripts/deploy.sh --stage foundation --apply       # then point kubectl at the cluster (GUIDE.md 3.2)
@@ -67,7 +67,7 @@ One namespace and one operator role (no per-user tenancy). Workspaces and build 
 
 ## Layout
 
-`src/cwe/` sessions, sandbox, agent, evaluation, recording, REST API, CLI, EKS hosts (`eks.py`, `workload.py`, `workload_agent.py`), registry, Runtime entry point. `device_agent/` Android device agent, Gradle builder and the workload Dockerfile. `runtime/` the Runtime image. `infra/terraform/` four roots: `storage`, `foundation`, `platform`, `runtime`. `examples/` quick starts, the Java service and Android samples, Runtime demo. `scripts/runtime_instances_kvm/` and `scripts/devicefarm_lab/` the throwaway labs behind the Runtime Instances and Device Farm reports. `tests/` offline regression suite. `docs/legacy/`, `scripts/legacy/`, `infra/cfn/` the earlier EC2 and CloudFormation path.
+`src/cwe/` sessions, sandbox, agent, evaluation, recording, REST API, CLI, EKS hosts (`eks.py`, `workload.py`, `workload_agent.py`), the Device Farm host (`devicefarm.py`), registry, Runtime entry point. `device_agent/` Android device agent, Gradle builder and the workload Dockerfile. `runtime/` the Runtime image. `infra/terraform/` four roots: `storage`, `foundation`, `platform`, `runtime`. `examples/` quick starts, the Java service and Android samples, Runtime demo. `scripts/runtime_instances_kvm/` and `scripts/devicefarm_lab/` the throwaway labs behind the Runtime Instances and Device Farm reports. `tests/` offline regression suite. `docs/legacy/`, `scripts/legacy/`, `infra/cfn/` the earlier EC2 and CloudFormation path.
 
 ## Clean up
 

@@ -41,6 +41,11 @@ class Settings:
     session_table: str | None = field(default_factory=lambda: os.environ.get("CWE_SESSION_TABLE") or None)
     registry_kms_key_id: str | None = field(default_factory=lambda: os.environ.get("CWE_REGISTRY_KMS_KEY_ID") or None)
     session_registry_ttl_seconds: int = field(default_factory=lambda: int(os.environ.get("CWE_SESSION_REGISTRY_TTL_SECONDS") or 24 * 3600))
+    # Device Farm backend (CWE_ANDROID_BACKEND=devicefarm): us-west-2 project, default device "Name:OS", Device Connect and adb binaries.
+    devicefarm_project_arn: str | None = field(default_factory=lambda: os.environ.get("CWE_DEVICEFARM_PROJECT_ARN") or None)
+    devicefarm_device: str = field(default_factory=lambda: os.environ.get("CWE_DEVICEFARM_DEVICE") or "Google Pixel 10 Emulator:16")
+    devicefarm_connect: str = field(default_factory=lambda: os.environ.get("CWE_DEVICEFARM_CONNECT") or "devicefarm-connect")
+    devicefarm_adb: str = field(default_factory=lambda: os.environ.get("CWE_DEVICEFARM_ADB") or "adb")
     # Android emulator host (written to .env by scripts/deploy.sh)
     android_subnet_id: str | None = field(default_factory=lambda: os.environ.get("CWE_ANDROID_SUBNET_ID") or None)
     android_security_group_id: str | None = field(default_factory=lambda: os.environ.get("CWE_ANDROID_SECURITY_GROUP_ID") or None)

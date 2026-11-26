@@ -144,6 +144,23 @@ resource "aws_iam_role_policy" "runtime" {
     ]
   })
 }
+# Device Farm backend. GetRemoteAccessSession is evaluated against the project ARN as well as the session ARN
+# (a session-only grant is denied; measured in docs/verification-devicefarm.md). ListDevices has no resource scope.
+resource "aws_iam_role_policy" "devicefarm" {
+  count = local.use_devicefarm ? 1 : 0
+  name  = "devicefarm"
+  role  = aws_iam_role.runtime.id
+  policy = jsonencode({
+    Version = "2012-10-17", Statement = [
+      { Sid = "DeviceCatalog", Effect = "Allow", Action = ["devicefarm:ListDevices", "devicefarm:GetDevice"], Resource = "*" },
+      { Sid = "RemoteAccessSessions", Effect = "Allow",
+        Action = ["devicefarm:CreateRemoteAccessSession", "devicefarm:GetRemoteAccessSession", "devicefarm:StopRemoteAccessSession",
+        "devicefarm:ListRemoteAccessSessions"],
+        Resource = [var.devicefarm_project_arn, "${replace(var.devicefarm_project_arn, ":project:", ":session:")}/*",
+      "arn:${local.partition}:devicefarm:us-west-2::device:*"] }
+    ]
+  })
+}
 # The Runtime runs sessions with the same namespace RBAC as a human operator.
 resource "aws_eks_access_entry" "runtime" {
   cluster_name      = var.cluster_name
@@ -177,7 +194,7 @@ resource "aws_bedrockagentcore_agent_runtime" "main" {
     CWE_CODE_INTERPRETER_ID          = var.code_interpreter_id
     CWE_STORAGE_URI                  = "s3://${var.recordings_bucket}/${var.recordings_prefix}"
     CWE_SESSION_TIMEOUT_SECONDS      = tostring(max(var.idle_runtime_session_timeout, 1800))
-    CWE_ANDROID_BACKEND              = "eks"
+    CWE_ANDROID_BACKEND              = local.use_devicefarm ? "devicefarm" : "eks"
     CWE_EKS_CLUSTER_NAME             = var.cluster_name
     CWE_EKS_NAMESPACE                = var.eks_namespace
     CWE_EKS_ACCESS                   = "pod"
@@ -186,7 +203,18 @@ resource "aws_bedrockagentcore_agent_runtime" "main" {
     CWE_SESSION_TABLE                = aws_dynamodb_table.sessions.name
     CWE_REGISTRY_KMS_KEY_ID          = aws_kms_key.registry.arn
     CWE_SESSION_REGISTRY_TTL_SECONDS = tostring(var.session_registry_ttl_seconds)
-  }, var.runtime_environment)
-  depends_on = [aws_iam_role_policy.runtime, aws_iam_role_policy_attachment.runtime_operator, aws_eks_access_entry.runtime,
+    }, local.use_devicefarm ? {
+    CWE_DEVICEFARM_PROJECT_ARN = var.devicefarm_project_arn
+    CWE_DEVICEFARM_DEVICE      = var.devicefarm_device
+    CWE_DEVICEFARM_CONNECT     = "/usr/local/bin/devicefarm-connect"
+    CWE_DEVICEFARM_ADB         = "/usr/bin/adb"
+  } : {}, var.runtime_environment)
+  lifecycle {
+    precondition {
+      condition     = !local.use_devicefarm || var.private_access == "nat"
+      error_message = "The Device Farm backend needs private_access = nat: Device Farm and Device Connect are reached over the internet in us-west-2."
+    }
+  }
+  depends_on = [aws_iam_role_policy.runtime, aws_iam_role_policy.devicefarm, aws_iam_role_policy_attachment.runtime_operator, aws_eks_access_entry.runtime,
   aws_route_table_association.runtime, aws_vpc_endpoint.interface, aws_vpc_endpoint.gateway]
 }

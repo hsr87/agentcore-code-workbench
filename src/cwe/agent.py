@@ -288,7 +288,7 @@ def android_tools(session: DevSession, make, call) -> list:
         make("android_launch", "Launch an app by package name (optionally a specific activity).", obj({"package": {"type": "string"}, "activity": {"type": "string"}}, ("package",)), android_launch),
         make("android_logcat", "Read recent logcat output, optionally filtered by a regex (e.g. 'AndroidRuntime|FATAL').", obj({"lines": {"type": "integer"}, "grep": {"type": "string"}}), android_logcat),
         make("android_run_tests", "Run an instrumented (Espresso / UI Automator) test package and return pass/fail counts.", obj({"test_package": {"type": "string"}, "runner": {"type": "string"}}, ("test_package",)), android_run_tests),
-        make("android_build", "Build the workspace Android project on the emulator host with Gradle (default tasks: assembleDebug assembleDebugAndroidTest). Returns APK paths.", obj({"source_dir": {"type": "string"}, "tasks": {"type": "string"}}), android_build),
+        make("android_build", "Build the workspace Android project with Gradle on the emulator host (EKS) or, for a Device Farm device, on the workload Pod (default tasks: assembleDebug assembleDebugAndroidTest). Returns APK paths.", obj({"source_dir": {"type": "string"}, "tasks": {"type": "string"}}), android_build),
         make("android_install_built", "Install the APKs produced by the last android_build onto the emulator.", {}, android_install_built),
         make("android_live_view_url", "URL of the live emulator screen for a human to watch and interact with.", {}, android_live_view_url),
     ]

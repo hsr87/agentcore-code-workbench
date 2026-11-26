@@ -42,6 +42,7 @@ variables that `infra/terraform/runtime/main.tf` sets, and use `--network-config
 | `files` | write files to the sandbox workspace via `{"files":{"path":"content"}}` |
 | `task` | delegate the task to the Claude Agent SDK agent via `{"text":"..."}`; `remote_*` tools appear once a workload is attached |
 | `workload` | start the session's EKS build/run Pod: `{"profile":{"memory":"24Gi","ephemeral_storage":"100Gi","image":"..."}}` (fields of `WorkloadProfile`, all optional) |
+| `android` | start the session's Android device on the configured backend: `{"profile":{"device":"Google Pixel 10:16"}}` (fields of `AndroidEmulatorProfile`; `device` applies to Device Farm). The `task` agent then gets the `android_*` tools |
 | `remote` | on that Pod: `{"type":"exec","input":"./gradlew build","timeout":1800}`, `{"type":"sync"}`, `{"type":"start","name":"svc","input":"java -jar app.jar"}`, `{"type":"logs","name":"svc"}`, `{"type":"probe","port":8081,"path":"/health"}`, `{"type":"stop","name":"svc"}` |
 | `evaluate` | rule-based + LLM judging via `{"criteria":{...},"task":"..."}` |
 | `snapshot` | store a workspace snapshot in the storage backend |

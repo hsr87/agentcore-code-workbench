@@ -2,7 +2,8 @@
 
 Components
 - AndroidEmulatorProfile : emulator profile: API level, image, emulator parameters, and app APK for a device session.
-- emulator_host          : defaults to EKS (cwe.eks.EKSEmulatorHost), or an explicit choice of the legacy EC2 backend.
+- emulator_host          : defaults to EKS (cwe.eks.EKSEmulatorHost); devicefarm (cwe.devicefarm.DeviceFarmHost) drives an AWS Device Farm
+                           device through Device Connect; ec2 is the legacy backend.
 - EC2EmulatorHost        : for legacy deployment compatibility, runs the emulator container and device agent on EC2 (c8i, nested virtualization). Supports a custom AMI and a warm pool.
 - AndroidDevice          : HTTP API client for the device agent (tap/swipe/text/screenshot/ui/install/instrument/...).
 - FakeAndroidDevice      : in-memory device for tests.
@@ -45,9 +46,13 @@ def emulator_host(settings=None, **kwargs):
         from cwe.eks import EKSEmulatorHost
 
         return EKSEmulatorHost.from_env(st, **kwargs)
+    if st.android_backend == "devicefarm":
+        from cwe.devicefarm import DeviceFarmHost
+
+        return DeviceFarmHost.from_env(st, **kwargs)
     if st.android_backend == "ec2":
         return EC2EmulatorHost.from_env(st, **kwargs)
-    raise ValueError("CWE_ANDROID_BACKEND must be eks | ec2")
+    raise ValueError("CWE_ANDROID_BACKEND must be eks | devicefarm | ec2")
 
 
 class AndroidEmulatorProfile(BaseModel):
@@ -69,6 +74,7 @@ class AndroidEmulatorProfile(BaseModel):
     app_apk_glob: str = "**/outputs/apk/debug/*.apk"
     test_apk_glob: str = "**/outputs/apk/androidTest/debug/*.apk"
     framework: Literal["native", "react-native", "flutter", "kmp"] = "native"
+    device: str | None = Field(default=None, description="Device Farm backend only: 'Name:OS' (e.g. 'Google Pixel 10:16') or a device ARN; defaults to CWE_DEVICEFARM_DEVICE")
 
 
 # ---------------------------------------------------------------------------

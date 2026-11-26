@@ -85,6 +85,11 @@ def cmd_reap(a):
         else:
             jobs = android_host.reap(apply=a.apply)
             print("deleted android jobs:" if a.apply else "expired android jobs (use --apply):", jobs)
+    elif st.android_backend == "devicefarm":
+        from cwe.devicefarm import DeviceFarmHost
+
+        sessions = DeviceFarmHost.from_env(st).reap(apply=a.apply)
+        print("stopped Device Farm sessions:" if a.apply else "Device Farm sessions past 150 minutes (use --apply):", sessions)
     elif st.android_backend == "ec2":
         ec2 = boto3.client("ec2", region_name=st.region)
         victims = []
@@ -102,7 +107,7 @@ def cmd_reap(a):
         elif victims:
             print("would terminate:", victims, "(use --apply)")
     else:
-        raise ValueError("CWE_ANDROID_BACKEND must be eks | ec2")
+        raise ValueError("CWE_ANDROID_BACKEND must be eks | devicefarm | ec2")
     dp = boto3.client("bedrock-agentcore", region_name=st.region)
     for sess in dp.list_code_interpreter_sessions(codeInterpreterIdentifier=st.code_interpreter_id, status="READY").get("items", []):
         age = (now - sess["createdAt"]).total_seconds() / 3600

@@ -10,6 +10,8 @@ import os
 import secrets
 import re
 import threading
+import time
+import uuid
 from typing import Any
 
 from cwe.config import Settings, get_settings
@@ -286,6 +288,8 @@ class DevSession:
             raise RuntimeError("no Android device attached")
         prof = getattr(self, "_android_profile", None)
         tasks = tasks or (prof.build_tasks if prof else "assembleDebug assembleDebugAndroidTest")
+        if not getattr(self.device, "supports_build", True):
+            return self._android_build_on_workload(source_dir, tasks, timeout, prof)
         snap = take_snapshot(self.sandbox, self.store, self.info.session_id, f"{self.info.workspace_path or self.info.profile.workspace}/{source_dir}".rstrip("/."),
                              description=f"build source {source_dir}")
         url = presign(self.store, self.info.session_id, f"{snap.snapshot_id}.tar.gz", self.settings.region, expires=3600)
@@ -299,6 +303,50 @@ class DevSession:
         run = self._require_run()
         run.metadata["android_build"] = {"build_id": res.get("build_id"), "apks": res.get("apks", []), "seconds": res.get("seconds"), "ok": res.get("ok")}
         return res
+
+    _GRADLE_TASK = re.compile(r"[A-Za-z0-9_:.-]+")
+
+    def _android_build_on_workload(self, source_dir: str, tasks: str, timeout: int, prof) -> dict[str, Any]:
+        """Device Farm devices cannot build. Run Gradle on the session's workload Pod (an image with the Android SDK,
+        e.g. device_agent/Dockerfile.builder with inject_agent) and copy the APKs into the device's builds directory."""
+        import fnmatch
+        import shlex
+
+        if self.workload is None:
+            raise RuntimeError("this Android device cannot build; start a workload with an Android SDK image "
+                               "(start_workload) so android_build can run Gradle there")
+        task_list = tasks.split()
+        if not task_list or not all(self._GRADLE_TASK.fullmatch(t) and not t.startswith("-") for t in task_list):
+            raise ValueError("bad gradle tasks")
+        dest = "android-src"
+        self.sync_workspace_to_workload(source_dir, dest=dest, clean=True, actor="agent")
+        started = utcnow()
+        t0 = time.monotonic()
+        cmd = "chmod +x ./gradlew && ./gradlew --no-daemon -q " + " ".join(shlex.quote(t) for t in task_list)
+        res = self.workload.exec(cmd, timeout=timeout, cwd=dest)
+        listed = self.workload.exec("find . -path '*/outputs/apk/*' -name '*.apk' -type f", timeout=120, cwd=dest)
+        found = sorted(line.strip()[2:] for line in listed.get("output", "").splitlines() if line.strip().startswith("./"))
+        app_glob, test_glob = (prof.app_apk_glob, prof.test_apk_glob) if prof else ("**/outputs/apk/debug/*.apk", "**/outputs/apk/androidTest/debug/*.apk")
+        wanted = [f for f in found if fnmatch.fnmatch(f, app_glob) or fnmatch.fnmatch(f, test_glob)] or found
+        apks = []
+        build_id = uuid.uuid4().hex[:10]
+        for rel in wanted:
+            data = self.workload.read_file(f"{dest}/{rel}", max_bytes=8 * 1024 * 1024)
+            if data is None:
+                continue
+            local = os.path.join(self.device.builds_dir, build_id, os.path.basename(rel))
+            os.makedirs(os.path.dirname(local), exist_ok=True)
+            with open(local, "wb") as f:
+                f.write(data)
+            apks.append(local)
+        ok = res.get("exit_code") == 0 and bool(apks)
+        out = {"ok": ok, "build_id": build_id, "exit_code": res.get("exit_code"), "seconds": round(time.monotonic() - t0, 1),
+               "apks": apks, "built_on": "workload", "log_tail": res.get("output", "")[-6000:]}
+        r = ExecResult(kind=ExecKind.DEVICE, input=f"android_build {tasks} (workload)", stdout=out["log_tail"], exit_code=out["exit_code"],
+                       is_error=not ok, execution_time=out["seconds"], started_at=started, finished_at=utcnow())
+        self._record(r, actor="agent")
+        self._require_run().metadata["android_build"] = {"build_id": build_id, "apks": apks, "seconds": out["seconds"], "ok": ok, "built_on": "workload"}
+        return out
 
     def android_install_built(self, apks: list[str] | None = None) -> list[dict[str, Any]]:
         """Installs the APKs built on the host (app + test) onto the emulator."""
@@ -673,6 +721,11 @@ class SessionManager:
             from cwe.eks import EKSEmulatorHost
 
             host = EKSEmulatorHost.from_env(self.settings)
+            sess.attach_android(host.attach(host_record), host)
+        elif kind == "android-devicefarm":
+            from cwe.devicefarm import DeviceFarmHost
+
+            host = DeviceFarmHost.from_env(self.settings)
             sess.attach_android(host.attach(host_record), host)
         else:
             raise ValueError(f"unknown host kind {kind!r}")

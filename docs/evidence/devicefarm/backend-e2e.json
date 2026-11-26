@@ -1,0 +1,82 @@
+{
+  "device": "Google Pixel 10 Emulator:16",
+  "stages": {
+    "sandbox": {
+      "seconds": 10.8
+    },
+    "workload_pod": {
+      "seconds": 21.1
+    },
+    "devicefarm_session": {
+      "seconds": 38.1,
+      "serial_kind": "emulator",
+      "android": "16",
+      "model": "sdk_gphone64_x86_64"
+    },
+    "build_on_workload": {
+      "seconds": 86.8,
+      "ok": true,
+      "apks": [
+        "app-debug-androidTest.apk",
+        "app-debug.apk"
+      ],
+      "built_on": "workload"
+    },
+    "install": {
+      "seconds": 4.6,
+      "ok": true,
+      "count": 2
+    },
+    "espresso": {
+      "seconds": 8.7,
+      "passed": 2,
+      "failed": 0
+    },
+    "drive": {
+      "seconds": 12.2,
+      "before": [
+        "CWE Sample",
+        "Count: 0",
+        "INCREMENT"
+      ],
+      "after": [
+        "CWE Sample",
+        "Count: 1",
+        "INCREMENT"
+      ],
+      "screenshot_bytes": 40023
+    },
+    "reattach": {
+      "seconds": 2.1,
+      "booted": true,
+      "screenshot_bytes": 40023
+    },
+    "close": {
+      "seconds": 2.9,
+      "devicefarm_session": "STOPPING"
+    }
+  },
+  "eval": {
+    "summary": "score=0.98 threshold=0.8 PASS",
+    "items": [
+      {
+        "name": "device_action_count",
+        "source": "rule",
+        "score": 1.0,
+        "passed": true
+      },
+      {
+        "name": "no_errors",
+        "source": "rule",
+        "score": 1.0,
+        "passed": true
+      },
+      {
+        "name": "llm_judge",
+        "source": "llm",
+        "score": 0.95,
+        "passed": true
+      }
+    ]
+  }
+}

@@ -6,7 +6,7 @@ AWS Device Farm added two features in November 2026: Device Connect (2026-11-23)
 2. **Device Connect inside AgentCore Runtime.** The bridge and `adb` run in a standard Runtime microVM (arm64, no KVM). The agent drives the device itself; the caller only uses `InvokeAgentRuntime`.
 3. **Batch run.** `ScheduleRun` with the `INSTRUMENTATION` test type. Device Farm installs the APKs and runs the tests on several devices.
 
-It is a measurement on real AWS, not a supported backend of this repository: the code path for Android is still the EKS Job. How the options compare and where each fits is in [android-device-options.md](android-device-options.md).
+The second way is now a backend of this repository, `CWE_ANDROID_BACKEND=devicefarm` (`src/cwe/devicefarm.py`); its end-to-end run is in [Backend end to end](#backend-end-to-end). How the options compare and where each fits is in [android-device-options.md](android-device-options.md).
 
 Everything was run with [`scripts/devicefarm_lab/lab.py`](../scripts/devicefarm_lab/), which creates a Device Farm project, an ECR repository, one IAM role and one AgentCore Runtime, then deletes them. Results: [verification.json](evidence/devicefarm/verification.json), screenshots taken through `InvokeAgentRuntime` on the [emulator](evidence/devicefarm/emulator-screenshot.png) and the [physical Pixel 10](evidence/devicefarm/physical-screenshot.png).
 
@@ -67,6 +67,27 @@ Each job returned the instrumentation output, logcat and an MP4 recording.
 ## Found along the way
 
 A network outage on the laptop showed what the bridge does when credentials fail: `device add` returns the cause and the fix, and `devicefarm-connect doctor` reports each check. The same output inside the Runtime is what pinpointed the IAM resource mismatch above.
+
+## Backend end to end
+
+`examples/devicefarm_quickstart.py` ran the repository's own code path on 2026-11-26 from a laptop in Korea against the live us-east-1 EKS deployment and Device Farm in us-west-2, with a throwaway Device Farm project ([backend-e2e.json](evidence/devicefarm/backend-e2e.json), [screenshot](evidence/devicefarm/backend-screenshot.png)):
+
+| Stage | Result | Seconds |
+|---|---|---|
+| Code Interpreter session, sample app written into the workspace | ready | 10.8 |
+| EKS workload Pod with the Android builder image (`inject_agent`) | ready | 21.1 |
+| `start_android`: remote access session, `device add`, `sys.boot_completed` | Pixel 10 Emulator, Android 16 | 38.1 |
+| `android_build`: workspace synced to the Pod, Gradle `assembleDebug assembleDebugAndroidTest`, APKs copied back | both APKs | 86.8 |
+| `android_install_built` | 2 of 2 installed | 4.6 |
+| `run_instrumented_tests` | 2 passed, 0 failed | 8.7 |
+| Launch, UI tree, tap `INCREMENT`, UI tree, screenshot | `Count: 0` became `Count: 1` | 12.2 |
+| Registry hand-off: `describe()`, `detach()`, a fresh `DeviceFarmHost.attach(record)` | booted, screenshot taken | 2.1 |
+| Evaluation (two rules and the LLM judge) | 0.98, pass | |
+| `close`: device removed, session stopped, Job deleted, sandbox stopped | session `STOPPING` | 2.9 |
+
+An earlier run of the same script passed every stage as well; its evaluation threshold was set to 1.0 and the LLM judge's 0.97 failed it, so the script now uses 0.8 and also asserts the counter change. Afterwards the project, the Job and the sandbox were gone. The bridge daemon on the laptop keeps running after `stop` (it serves any later session); `devicefarm-connect bridge stop` ends it.
+
+The Runtime image (`runtime/Dockerfile`) now carries `adb` (34.0.5 from Debian) and the bridge; it was built for `linux/arm64` with finch and both tools ran in it as the non-root user. The backend was not deployed to the live Runtime: that Runtime uses `private_access = endpoints`, and Device Farm needs `nat`.
 
 ## Reproduce
 

@@ -80,3 +80,17 @@ variable "session_registry_ttl_seconds" {
   type    = number
   default = 86400
 }
+variable "devicefarm_project_arn" {
+  description = "Optional. A Device Farm project ARN (us-west-2). When set, the Runtime uses CWE_ANDROID_BACKEND=devicefarm: it opens remote access sessions in this project and drives the device with adb through Device Connect. Needs private_access = nat, because Device Farm has no endpoint outside us-west-2."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.devicefarm_project_arn == "" || can(regex("^arn:aws:devicefarm:us-west-2:[0-9]{12}:project:[0-9a-f-]{36}$", var.devicefarm_project_arn))
+    error_message = "devicefarm_project_arn must be empty or a Device Farm project ARN in us-west-2."
+  }
+}
+variable "devicefarm_device" {
+  description = "Default Device Farm device as 'Name:OS', e.g. 'Google Pixel 10 Emulator:16' or 'Google Pixel 10:16'. A session profile can override it."
+  type        = string
+  default     = "Google Pixel 10 Emulator:16"
+}
