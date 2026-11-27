@@ -15,6 +15,7 @@ python scripts/runtime_instances_kvm/lab.py images
 python scripts/runtime_instances_kvm/lab.py runtimes [--privileged] [--second-emulator]
 python scripts/runtime_instances_kvm/lab.py scenario all            # kvm, boot, bench, screenshot, build, install, Espresso
 python scripts/runtime_instances_kvm/lab.py scenario two-emulators  # needs runtimes --second-emulator
+python scripts/runtime_instances_kvm/lab.py scenario emulator --alt --nofile 65536  # API 34 image; needs a soft open-files limit
 python scripts/runtime_instances_kvm/lab.py cleanup
 ```
 

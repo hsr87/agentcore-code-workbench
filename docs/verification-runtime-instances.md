@@ -34,14 +34,23 @@ Startup: the first invocation of a new session took 94 to 104 s (instance launch
 
 ## What does not work
 
-- **API 34 emu-docker image (emulator build 15917651).** On Instances every attempt hung: QEMU reports `hanging thread 'QEMU2 CPU0 thread'` after 15 to 20 s and the emulator exits with SIGSEGV after about 60 s. This held in `STANDARD` and `PRIVILEGED` mode and with `-cores 2`, `-feature -Vulkan` and `-gpu off`. The same image booted in 60 to 62 s on plain EC2 `m8i` with nested virtualization on both kernel 6.12 and kernel 6.18, so the kernel version is not the cause. The environment differences checked (`/dev/shm` 64 MiB as in Docker, unlimited memlock, KVM API 12) did not explain it. Treat newer emulator builds as unsupported on Instances until re-tested; the older emulator in the API 30 image works.
+- **API 34 emu-docker image (emulator build 15917651) with the inherited open-files limit.** Containers on Instances inherit `RLIMIT_NOFILE` 1073741816 (soft and hard). With that limit the API 34 image hung on every attempt on 2026-11-26: QEMU reports `hanging thread 'QEMU2 CPU0 thread'` after 15 to 20 s and the emulator exits with SIGSEGV after about 60 s, in `STANDARD` and `PRIVILEGED` mode and with `-cores 2`, `-feature -Vulkan` and `-gpu off`. The same image booted in 60 to 62 s on plain EC2 `m8i`, where Docker gives containers a much lower limit.
+  **Fix (2026-11-27, us-east-1):** lower the soft limit before starting the emulator, as `ulimit -Sn 65536` does (the hard limit can stay). Same capacity provider, image and parameters, one session each:
+
+  | Soft `RLIMIT_NOFILE` for the emulator | Result |
+|---|---|
+  | inherited, 1073741816 | hang, SIGSEGV after 71 s (reproduced) |
+  | 65536 | `sys.boot_completed` after 44.4 s, then 34.4 s in a second run |
+  | 1048576 | booted in 34.3 s |
+
+  With 65536 the adb actions inside the instance ran at shell 8 ms, tap 89 ms, key 41 ms, launch 112 ms, UI tree 2.1 s, screenshot 0.23 s (p50 of 10). The lab applies the limit with `scenario --nofile` (`agent.py` sets it in the emulator's child process). Evidence: [nofile.json](evidence/runtime-instances/nofile.json). The suggestion came from the AgentCore team.
 - **No inbound network path.** An Instances agent is reachable only through `InvokeAgentRuntime`. The EKS lab's MJPEG live view and `kubectl port-forward` have no equivalent; screenshots and UI dumps have to travel in invocation responses, as above.
 - **Managed policy naming.** The AWS managed operator policy only allows `iam:PassRole` for instance roles named `AmazonBedrockAgentCoreCapacityProviderDefaultInstanceRole*`. A capacity provider with a differently named instance profile fails with `Auto Scaling group creation failed. Access denied: You are not authorized to use launch template`.
 - **Older SDKs.** boto3 1.43 and AWS CLI 2.37 do not know `cpuOptions`; boto3 1.44 or later is required.
 
 ## Implications for this repository
 
-- The EKS KVM node group is no longer the only way to run the emulator. Instances give per-session EC2 isolation, a co-located builder and device on one instance, no cluster to operate, Seoul availability and faster screenshot round trips from Korea. What they do not give yet: a live video stream, newer emulator builds, and a backend in `src/cwe/` (the device agent, recording and evaluation path still target EKS Jobs).
+- The EKS KVM node group is no longer the only way to run the emulator. Instances give per-session EC2 isolation, a co-located builder and device on one instance, no cluster to operate, Seoul availability and faster screenshot round trips from Korea. What they do not give yet: a live video stream and a backend in `src/cwe/` (the device agent, recording and evaluation path still target EKS Jobs).
 - The probe agent answers `/invocations` with chunked request bodies; AgentCore sends `Transfer-Encoding: chunked` without `Content-Length`, which a naive HTTP handler reads as an empty body.
 - Like every Instances workload, all agents in one session share the instance and its volume, and `PRIVILEGED` agents cannot share a session. Use one session per user or per task, as with EKS Jobs.
 

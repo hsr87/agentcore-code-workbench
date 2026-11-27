@@ -1,0 +1,183 @@
+{
+ "date": "2026-11-27",
+ "region": "us-east-1",
+ "instance_type": "m8i.2xlarge",
+ "privilege_mode": "STANDARD",
+ "image": "emu-docker API 34 google_apis x86_64, emulator 15917651",
+ "emulator_params": "-gpu swiftshader_indirect -no-audio -memory 3072",
+ "kernel": "6.18.62-127.179.amzn2023.x86_64",
+ "runs": [
+  {
+   "emulator_nofile_soft_hard": "1073741816 1073741816",
+   "container_rlimit_nofile": 1073741816,
+   "booted": false,
+   "boot_sec": null,
+   "exit": -11,
+   "elapsed": 71.4,
+   "hanging_thread_lines": [
+    "ERROR        | detected a hanging thread 'QEMU2 CPU0 thread'. No response for 19343 ms",
+    "ERROR        | detected a hanging thread 'QEMU2 CPU1 thread'. No response for 19344 ms"
+   ],
+   "bench": null
+  },
+  {
+   "emulator_nofile_soft_hard": "1048576 1073741816",
+   "container_rlimit_nofile": 1073741816,
+   "booted": true,
+   "boot_sec": 34.3,
+   "exit": null,
+   "elapsed": 36.5,
+   "hanging_thread_lines": [],
+   "bench": {
+    "shell": {
+     "p50_ms": 16,
+     "p90_ms": 93,
+     "rc": [
+      0
+     ]
+    },
+    "tap": {
+     "p50_ms": 59,
+     "p90_ms": 159,
+     "rc": [
+      0
+     ]
+    },
+    "key": {
+     "p50_ms": 70,
+     "p90_ms": 104,
+     "rc": [
+      0
+     ]
+    },
+    "launch": {
+     "p50_ms": 98,
+     "p90_ms": 174,
+     "rc": [
+      0
+     ]
+    },
+    "ui_tree": {
+     "p50_ms": 2095,
+     "p90_ms": 2196,
+     "rc": [
+      0
+     ]
+    },
+    "screenshot": {
+     "p50_ms": 236,
+     "p90_ms": 272,
+     "rc": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "emulator_nofile_soft_hard": "65536 1073741816",
+   "container_rlimit_nofile": 1073741816,
+   "booted": true,
+   "boot_sec": 44.4,
+   "exit": null,
+   "elapsed": 48.1,
+   "hanging_thread_lines": [],
+   "bench": {
+    "shell": {
+     "p50_ms": 8,
+     "p90_ms": 11,
+     "rc": [
+      0
+     ]
+    },
+    "tap": {
+     "p50_ms": 89,
+     "p90_ms": 168,
+     "rc": [
+      0
+     ]
+    },
+    "key": {
+     "p50_ms": 41,
+     "p90_ms": 69,
+     "rc": [
+      0
+     ]
+    },
+    "launch": {
+     "p50_ms": 112,
+     "p90_ms": 225,
+     "rc": [
+      0
+     ]
+    },
+    "ui_tree": {
+     "p50_ms": 2107,
+     "p90_ms": 2447,
+     "rc": [
+      0
+     ]
+    },
+    "screenshot": {
+     "p50_ms": 232,
+     "p90_ms": 261,
+     "rc": [
+      0
+     ]
+    }
+   }
+  },
+  {
+   "emulator_nofile_soft_hard": "65536 1073741816",
+   "container_rlimit_nofile": 1073741816,
+   "booted": true,
+   "boot_sec": 34.4,
+   "exit": null,
+   "elapsed": 36.6,
+   "hanging_thread_lines": [],
+   "bench": {
+    "shell": {
+     "p50_ms": 13,
+     "p90_ms": 33,
+     "rc": [
+      0
+     ]
+    },
+    "tap": {
+     "p50_ms": 49,
+     "p90_ms": 148,
+     "rc": [
+      0
+     ]
+    },
+    "key": {
+     "p50_ms": 81,
+     "p90_ms": 167,
+     "rc": [
+      0
+     ]
+    },
+    "launch": {
+     "p50_ms": 76,
+     "p90_ms": 255,
+     "rc": [
+      0
+     ]
+    },
+    "ui_tree": {
+     "p50_ms": 2098,
+     "p90_ms": 2432,
+     "rc": [
+      0
+     ]
+    },
+    "screenshot": {
+     "p50_ms": 231,
+     "p90_ms": 251,
+     "rc": [
+      0
+     ]
+    }
+   }
+  }
+ ]
+}

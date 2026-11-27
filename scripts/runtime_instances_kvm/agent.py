@@ -36,6 +36,7 @@ VARIANTS = {  # fixed emulator parameter sets; "eks" matches AndroidEmulatorProf
     "nogpu": "-gpu off -no-audio -memory 3072 -feature -Vulkan",
 }
 TEST_PKG = "com.example.cwesample.test/androidx.test.runner.AndroidJUnitRunner"
+NOFILE_SOFT = (1024, 65536, 1048576)  # allowed soft RLIMIT_NOFILE values for the emulator (like `ulimit -Sn`)
 
 STATE: dict = {"emu": None, "t0": None, "booted_at": None}
 JOBS: dict = {}
@@ -192,11 +193,18 @@ def boot_completed():
 
 def boot(req):
     variant = req.get("variant") if req.get("variant") in VARIANTS else "eks"
+    nofile = req.get("nofile") if req.get("nofile") in NOFILE_SOFT else None
     if STATE["emu"] and STATE["emu"].poll() is None:
         return {"already_running": True}
+
+    def limit_fds():  # runs in the child before exec; lowers only the soft limit, as `ulimit -Sn` does
+        import resource
+        if nofile:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (nofile, resource.getrlimit(resource.RLIMIT_NOFILE)[1]))
+
     STATE.update(t0=time.monotonic(), booted_at=None)
     STATE["emu"] = subprocess.Popen(["/android/sdk/launch-emulator.sh"], cwd="/android/sdk",
-                                    stdout=open(EMU_LOG, "w"), stderr=subprocess.STDOUT,
+                                    stdout=open(EMU_LOG, "w"), stderr=subprocess.STDOUT, preexec_fn=limit_fds,
                                     env={**os.environ, "EMULATOR_PARAMS": VARIANTS[variant]})
 
     def watch():  # record boot time at 1 s resolution
@@ -207,7 +215,15 @@ def boot(req):
             time.sleep(1)
 
     threading.Thread(target=watch, daemon=True).start()
-    return {"started": True, "variant": variant}
+    return {"started": True, "variant": variant, "nofile_soft": nofile or "inherited", "emulator_nofile": emulator_nofile()}
+
+
+def emulator_nofile():
+    """Max open files as the emulator process tree sees it (/proc/<pid>/limits of the launcher)."""
+    p = STATE["emu"]
+    time.sleep(1)
+    lim = read(f"/proc/{p.pid}/limits", 5000) if p else ""
+    return next((" ".join(l.split()[3:5]) for l in lim.splitlines() if l.startswith("Max open files")), None)
 
 
 def status(_req):
@@ -215,7 +231,12 @@ def status(_req):
     if not p:
         return {"emulator": "not started"}
     hung = [l for l in read(EMU_LOG, 10**6).splitlines() if "hanging thread" in l][:3]
-    return {"running": p.poll() is None, "exit": p.poll(), "elapsed": round(time.monotonic() - STATE["t0"], 1),
+    qemu = [d for d in os.listdir("/proc") if d.isdigit() and "qemu-system" in read(f"/proc/{d}/cmdline", 400)]
+    qemu_nofile = None
+    if qemu:
+        lim = read(f"/proc/{qemu[0]}/limits", 5000)
+        qemu_nofile = next((" ".join(l.split()[3:5]) for l in lim.splitlines() if l.startswith("Max open files")), None)
+    return {"qemu_nofile_soft_hard": qemu_nofile, "running": p.poll() is None, "exit": p.poll(), "elapsed": round(time.monotonic() - STATE["t0"], 1),
             "boot_sec": round(STATE["booted_at"] - STATE["t0"], 1) if STATE["booted_at"] else None,
             "hanging_thread_lines": hung}
 

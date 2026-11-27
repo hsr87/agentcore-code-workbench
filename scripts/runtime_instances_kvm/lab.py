@@ -291,7 +291,7 @@ def scenario(a):
         results["kvmtest"] = invoke(st, rt, "kvmtest", session)["result"]
         say("kvmtest", results["kvmtest"])
     if "emulator" in names or "build-test" in names:
-        invoke(st, rt, "boot", session, variant=a.variant)
+        results["boot_request"] = invoke(st, rt, "boot", session, variant=a.variant, **({"nofile": a.nofile} if a.nofile else {}))["result"]
         s = poll(st, rt, session, "status", lambda r: r.get("boot_sec") or r.get("running") is False, limit=600)
         results["boot"] = s
         say("boot", s)
@@ -329,7 +329,7 @@ def scenario(a):
             say(k, results[f"{k}_boot"])
             if not results[f"{k}_boot"].get("boot_sec"):
                 results[f"{k}_log"] = invoke(st, k, "log", session)["result"]
-    out = LAB / f"result-{a.name}-{time.strftime('%Y%m%dT%H%M%S')}.json"
+    out = LAB / f"result-{a.name}{'-alt' if a.alt else ''}{f'-nofile{a.nofile}' if a.nofile else ''}-{time.strftime('%Y%m%dT%H%M%S')}.json"
     out.write_text(json.dumps(results, indent=1))
     say("wrote", out)
     if not a.keep:
@@ -458,6 +458,7 @@ def main():
     sc.add_argument("--session")
     sc.add_argument("--privileged", action="store_true")
     sc.add_argument("--alt", action="store_true", help="use the emulator_alt runtime")
+    sc.add_argument("--nofile", type=int, choices=[1024, 65536, 1048576], help="soft RLIMIT_NOFILE for the emulator (ulimit -Sn)")
     sc.add_argument("--keep", action="store_true", help="keep the session (instance) running afterwards")
     i = sub.add_parser("invoke")
     i.add_argument("runtime", choices=["emulator", "builder", "emulator_priv", "emulator2", "emulator_alt"])
