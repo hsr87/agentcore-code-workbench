@@ -1,0 +1,40 @@
+# CodeBuild: build the full and the slim emulator probe images side by side, push both to ECR, and upload the
+# system image that the slim one leaves out to S3. Started by slim_build.py, which sets REPO, BUCKET and TAG.
+version: 0.2
+env:
+  variables:
+    # 30-google-x64:latest on 2026-12-08, pinned by digest (emulator build 7148297, the image the lab verified)
+    BASE: us-docker.pkg.dev/android-emulator-268719/images/30-google-x64@sha256:330ba7f4540c57df47db6eb88cf407e474d28f7711517d23ff8d5f9b0e108108
+    SYSIMG_NAME: 30-google-x64
+    PY_URL: https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16%2B20261026-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz
+    PY_SHA256: ce4f6d0a6cfdb3bed6e44c2f9affd85943c76a42e25ad3a259002f31d6fb8a20
+phases:
+  pre_build:
+    commands:
+      - set -eu
+      - aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}"
+      - curl -fsSL "$PY_URL" -o /tmp/py.tgz
+      - echo "$PY_SHA256  /tmp/py.tgz" | sha256sum -c -
+      - tar -xzf /tmp/py.tgz   # creates ./python
+      - command -v zstd || dnf install -y -q zstd
+      - docker pull -q "$BASE"
+  build:
+    commands:
+      - set -eu
+      - docker build -q -f Dockerfile.emulator --build-arg BASE="$BASE" -t "$REPO:baseline-$TAG" .
+      - DOCKER_BUILDKIT=1 docker build -q -f Dockerfile.emulator-slim --build-arg BASE="$BASE" -t "$REPO:slim-$TAG" .
+      # Layout facts the slim image's boot path depends on (AVD config pointing at the system image).
+      - docker run --rm --entrypoint sh "$BASE" -c 'ls -la /android/sdk/system-images/android /android/sdk/system-images/android/*; find /android-home -maxdepth 2; grep -rh "image" /android-home --include=*.ini || true'
+      - cid=$(docker create "$BASE") && mkdir sysimg && docker cp "$cid":/android/sdk/system-images/android/. sysimg/ && docker rm "$cid"
+      - du -sh sysimg
+      - t0=$(date +%s); tar -C sysimg -cf - . | zstd -T0 -3 -q -o sysimg.tar.zst; echo "zstd -3 took $(( $(date +%s) - t0 )) s"
+      - sha256sum sysimg.tar.zst | cut -d' ' -f1 > sysimg.sha256
+      - docker push -q "$REPO:baseline-$TAG"
+      - docker push -q "$REPO:slim-$TAG"
+      - aws s3 cp --only-show-errors sysimg.tar.zst "s3://$BUCKET/sysimg/$SYSIMG_NAME/$TAG/sysimg.tar.zst"
+      - aws s3 cp --only-show-errors sysimg.sha256 "s3://$BUCKET/sysimg/$SYSIMG_NAME/$TAG/sysimg.sha256"
+  post_build:
+    commands:
+      - echo "=== uncompressed sizes (bytes)"
+      - for t in baseline slim; do echo "$t $(docker image inspect -f '{{.Size}}' "$REPO:$t-$TAG" 2>/dev/null)"; done
+      - echo "sysimg.tar.zst $(stat -c %s sysimg.tar.zst 2>/dev/null) sha256 $(cat sysimg.sha256 2>/dev/null)"

@@ -1,0 +1,2 @@
+# Installed into the slim emulator image's standalone CPython (3.12 has no zstd in the standard library).
+zstandard==0.26.0 --hash=sha256:9ee8f2c780ebbb80bc8e801f27a75d47a9472a278fc2135cca7cec4656e53b34

@@ -58,6 +58,10 @@ Startup: the first invocation of a new session took 94 to 104 s (instance launch
 
 Running the same API 34 test as an EKS Pod failed with `ErrImagePull` i/o timeouts. The cause was in `infra/terraform/runtime`: with `private_access = "endpoints"` it creates ECR, STS, Logs, KMS and EKS interface endpoints with private DNS in the cluster VPC but admitted only the Runtime security group, so every other client in that VPC (EKS nodes included) resolved those services to endpoints it could not reach. Nodes kept working only with images already cached. The root now also admits the VPC's own CIDR blocks on 443 (`endpoints_from_vpc`); apply the `runtime` root to pick it up.
 
+## Slim emulator image (2026-12-08)
+
+AgentCore Runtime caps container images at 2048 MB compressed (Service Quotas `L-0A9E32B3`, not adjustable), and the emulator image above is 1760 MB, mostly the Android system image. A slim variant that fetches the system image from S3 at boot is 392 MB, and from a cold session in Seoul it reached a usable device in about 95 s against about 124 s. Details: [verification-runtime-instances-slim.md](verification-runtime-instances-slim.md).
+
 ## Reproduce
 
 ```bash

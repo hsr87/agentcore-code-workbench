@@ -10,19 +10,28 @@ actions in ACTIONS. It never runs a command string taken from the payload. The s
 Two runtimes that share a capacity provider and are invoked with the same runtimeSessionId run on one instance
 and share the capacity-provider volume mounted at WORK (/mnt/work). The builder writes APKs there and the
 emulator side installs them.
+
+The slim emulator image (Dockerfile.emulator-slim) has no Android system image; with CWE_SYSIMG_* set, `boot` first
+fetches it from S3 (see "system image fetched at boot" below). Without those variables nothing changes.
 """
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
+import re
 import shutil
 import statistics
 import subprocess
+import tarfile
 import threading
 import time
 import traceback
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote, urlsplit
 
 ADB = "/android/sdk/platform-tools/adb"
 SERIAL = "emulator-5556"  # launch-emulator.sh in emu-docker images uses -ports 5556,5557
@@ -38,7 +47,7 @@ VARIANTS = {  # fixed emulator parameter sets; "eks" matches AndroidEmulatorProf
 TEST_PKG = "com.example.cwesample.test/androidx.test.runner.AndroidJUnitRunner"
 NOFILE_SOFT = (1024, 65536, 1048576)  # allowed soft RLIMIT_NOFILE values for the emulator (like `ulimit -Sn`)
 
-STATE: dict = {"emu": None, "t0": None, "booted_at": None}
+STATE: dict = {"emu": None, "t0": None, "booted_at": None, "launched_at": None, "preparing": False}
 JOBS: dict = {}
 
 
@@ -191,43 +200,169 @@ def boot_completed():
     return sh([ADB, "-s", SERIAL, "shell", "getprop", "sys.boot_completed"], 10)["out"].strip() == "1"
 
 
+# ---------------------------------------------------------------- system image fetched at boot (slim image)
+#
+# The slim image (Dockerfile.emulator-slim) has no Android system image, to stay under the 2048 MB Runtime image quota.
+# Its runtime sets CWE_SYSIMG_BUCKET / CWE_SYSIMG_KEY / CWE_SYSIMG_SHA256; `boot` then takes a presigned GET URL for
+# exactly that object (the caller signs it, so the agent needs no AWS credentials), downloads it with parallel ranged
+# GETs onto the shared volume, checks the pinned SHA-256, unpacks it once per instance and links it where the AVD
+# config expects it (image.sysdir.1=system-images/android/x86_64/). A second agent in the session reuses the copy.
+
+SYSIMG_DIR = "/android/sdk/system-images/android/x86_64"
+SYSIMG_PART = 32 << 20
+SYSIMG_WORKERS = 16
+
+
+def sysimg_config():
+    cfg = {k: os.environ.get(f"CWE_SYSIMG_{k.upper()}", "") for k in ("bucket", "key", "sha256")}
+    return cfg if all(cfg.values()) else None
+
+
+def check_sysimg_url(url, cfg):
+    """Accept only an HTTPS virtual-hosted S3 URL for the configured bucket and key (query = the presigned signature)."""
+    u = urlsplit(url or "")
+    host_ok = re.fullmatch(re.escape(cfg["bucket"]) + r"\.s3\.[a-z0-9-]+\.amazonaws\.com", u.hostname or "")
+    if u.scheme != "https" or not host_ok or u.port or u.username or u.path != "/" + quote(cfg["key"]) or not u.query:
+        raise ValueError("sysimg_url must be a presigned https URL for the configured S3 object")
+    return url
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        raise OSError("redirect refused")
+
+
+def fetch_ranged(url, dst):
+    """Parallel ranged GETs into a preallocated file; returns the size. Range is not part of the presigned signature."""
+    opener = urllib.request.build_opener(_NoRedirect)
+
+    def get(lo, hi):
+        with opener.open(urllib.request.Request(url, headers={"Range": f"bytes={lo}-{hi}"}), timeout=120) as r:
+            return r.headers.get("Content-Range", ""), r.read()
+
+    rng, _ = get(0, 0)
+    total = int(rng.rsplit("/", 1)[1])
+    fd = os.open(dst, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    try:
+        os.ftruncate(fd, total)
+
+        def part(lo):
+            hi = min(lo + SYSIMG_PART, total) - 1
+            for attempt in range(3):
+                try:
+                    _, data = get(lo, hi)
+                    if len(data) != hi - lo + 1:
+                        raise OSError(f"short read at {lo}")
+                    os.pwrite(fd, data, lo)
+                    return
+                except Exception:  # noqa: BLE001
+                    if attempt == 2:
+                        raise
+                    time.sleep(1 + attempt)
+
+        with ThreadPoolExecutor(SYSIMG_WORKERS) as ex:
+            list(ex.map(part, range(0, total, SYSIMG_PART)))
+    finally:
+        os.close(fd)
+    return total
+
+
+def prepare_sysimg(url, cfg):
+    """Make SYSIMG_DIR usable; returns timings. Idempotent per instance through a marker on the shared volume."""
+    base = os.path.join(WORK, "sysimg", cfg["sha256"][:16])
+    out = {"sha256": cfg["sha256"], "dir": base}
+    if not os.path.exists(os.path.join(base, ".ok")):
+        os.makedirs(os.path.join(WORK, "sysimg"), exist_ok=True)
+        tmp, blob = base + ".tmp", base + ".tar.zst"
+        t = time.monotonic()
+        out["bytes"] = fetch_ranged(check_sysimg_url(url, cfg), blob)
+        out["download_sec"] = round(time.monotonic() - t, 1)
+        out["download_mb_s"] = round(out["bytes"] / 2**20 / max(out["download_sec"], 0.1))
+        t = time.monotonic()
+        h = hashlib.sha256()
+        with open(blob, "rb") as f:
+            for chunk in iter(lambda: f.read(8 << 20), b""):
+                h.update(chunk)
+        if h.hexdigest() != cfg["sha256"]:
+            os.remove(blob)
+            raise ValueError("system image checksum mismatch")
+        out["verify_sec"] = round(time.monotonic() - t, 1)
+        t = time.monotonic()
+        import zstandard  # only in the slim image (requirements-slim.txt)
+        shutil.rmtree(tmp, ignore_errors=True)
+        with open(blob, "rb") as f, zstandard.ZstdDecompressor().stream_reader(f) as zr, tarfile.open(fileobj=zr, mode="r|") as tf:
+            tf.extractall(tmp, filter="data")
+        os.remove(blob)
+        open(os.path.join(tmp, ".ok"), "w").close()
+        shutil.rmtree(base, ignore_errors=True)
+        os.rename(tmp, base)
+        out["extract_sec"] = round(time.monotonic() - t, 1)
+    else:
+        out["reused"] = True
+    if os.path.lexists(SYSIMG_DIR) and not os.path.exists(SYSIMG_DIR):  # dangling link from an earlier volume
+        os.remove(SYSIMG_DIR)
+    if not os.path.exists(SYSIMG_DIR):
+        os.symlink(os.path.join(base, "x86_64"), SYSIMG_DIR)
+    return out
+
+
 def boot(req):
     variant = req.get("variant") if req.get("variant") in VARIANTS else "eks"
     nofile = req.get("nofile") if req.get("nofile") in NOFILE_SOFT else None
-    if STATE["emu"] and STATE["emu"].poll() is None:
+    if (STATE["emu"] and STATE["emu"].poll() is None) or STATE.get("preparing"):
         return {"already_running": True}
+    cfg = sysimg_config()
+    if cfg and not os.path.exists(SYSIMG_DIR):
+        check_sysimg_url(req.get("sysimg_url"), cfg)  # fail fast in the response, before the background thread
+    STATE.update(t0=time.monotonic(), booted_at=None, emu=None, sysimg=None, prep_error=None, preparing=bool(cfg))
 
     def limit_fds():  # runs in the child before exec; lowers only the soft limit, as `ulimit -Sn` does
         import resource
         if nofile:
             resource.setrlimit(resource.RLIMIT_NOFILE, (nofile, resource.getrlimit(resource.RLIMIT_NOFILE)[1]))
 
-    STATE.update(t0=time.monotonic(), booted_at=None)
-    STATE["emu"] = subprocess.Popen(["/android/sdk/launch-emulator.sh"], cwd="/android/sdk",
-                                    stdout=open(EMU_LOG, "w"), stderr=subprocess.STDOUT, preexec_fn=limit_fds,
-                                    env={**os.environ, "EMULATOR_PARAMS": VARIANTS[variant]})
-
-    def watch():  # record boot time at 1 s resolution
-        while STATE["emu"].poll() is None and STATE["booted_at"] is None:
+    def launch():
+        STATE["emu"] = subprocess.Popen(["/android/sdk/launch-emulator.sh"], cwd="/android/sdk",
+                                        stdout=open(EMU_LOG, "w"), stderr=subprocess.STDOUT, preexec_fn=limit_fds,
+                                        env={**os.environ, "EMULATOR_PARAMS": VARIANTS[variant]})
+        STATE["launched_at"] = time.monotonic()
+        while STATE["emu"].poll() is None and STATE["booted_at"] is None:  # record boot time at 1 s resolution
             if boot_completed():
                 STATE["booted_at"] = time.monotonic()
                 return
             time.sleep(1)
 
-    threading.Thread(target=watch, daemon=True).start()
+    def run():
+        if cfg:
+            try:
+                STATE["sysimg"] = prepare_sysimg(req.get("sysimg_url"), cfg)
+            except Exception as e:  # noqa: BLE001
+                STATE["prep_error"] = f"{type(e).__name__}: {e}"
+                return
+            finally:
+                STATE["preparing"] = False
+        launch()
+
+    threading.Thread(target=run, daemon=True).start()
+    if cfg:
+        return {"started": True, "variant": variant, "nofile_soft": nofile or "inherited", "sysimg": "fetching"}
     return {"started": True, "variant": variant, "nofile_soft": nofile or "inherited", "emulator_nofile": emulator_nofile()}
 
 
 def emulator_nofile():
     """Max open files as the emulator process tree sees it (/proc/<pid>/limits of the launcher)."""
-    p = STATE["emu"]
     time.sleep(1)
+    p = STATE["emu"]
     lim = read(f"/proc/{p.pid}/limits", 5000) if p else ""
     return next((" ".join(l.split()[3:5]) for l in lim.splitlines() if l.startswith("Max open files")), None)
 
 
 def status(_req):
     p = STATE["emu"]
+    if STATE.get("prep_error"):
+        return {"running": False, "sysimg_error": STATE["prep_error"], "elapsed": round(time.monotonic() - STATE["t0"], 1)}
+    if STATE.get("preparing"):
+        return {"preparing_sysimg": True, "elapsed": round(time.monotonic() - STATE["t0"], 1)}
     if not p:
         return {"emulator": "not started"}
     hung = [l for l in read(EMU_LOG, 10**6).splitlines() if "hanging thread" in l][:3]
@@ -238,6 +373,8 @@ def status(_req):
         qemu_nofile = next((" ".join(l.split()[3:5]) for l in lim.splitlines() if l.startswith("Max open files")), None)
     return {"qemu_nofile_soft_hard": qemu_nofile, "running": p.poll() is None, "exit": p.poll(), "elapsed": round(time.monotonic() - STATE["t0"], 1),
             "boot_sec": round(STATE["booted_at"] - STATE["t0"], 1) if STATE["booted_at"] else None,
+            "emulator_boot_sec": round(STATE["booted_at"] - STATE["launched_at"], 1) if STATE["booted_at"] else None,
+            "sysimg": STATE.get("sysimg"),
             "hanging_thread_lines": hung}
 
 
