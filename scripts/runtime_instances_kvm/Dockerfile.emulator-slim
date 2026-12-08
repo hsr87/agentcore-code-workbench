@@ -1,0 +1,25 @@
+# Slim probe image for Runtime Instances: the emu-docker emulator image WITHOUT the Android system image.
+# The system image (1365 MB of the API 30 image's 1727 MB compressed) is shipped separately, as a tarball in S3, and
+# is unpacked onto the capacity-provider volume at boot, so a new session pulls a much smaller image and the system
+# image can change without a rebuild. The full image's filesystem is copied minus
+# /android/sdk/system-images/android/* and flattened into one layer, so everything else (emulator, adb, libraries,
+# launch-emulator.sh, /android-home) is byte-identical.
+ARG BASE
+FROM ${BASE} AS full
+RUN rm -rf /android/sdk/system-images/android/* && mkdir -p /android/sdk/system-images/android
+
+FROM scratch
+COPY --from=full / /
+COPY python /opt/python
+COPY agent.py /opt/cwe/agent.py
+COPY requirements-slim.txt /opt/cwe/requirements-slim.txt
+RUN /opt/python/bin/python3 -m pip install -q --no-cache-dir --only-binary :all: --require-hashes -r /opt/cwe/requirements-slim.txt
+# Same configuration as the emu-docker image (docker history of 30-google-x64), which FROM scratch does not inherit.
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    NVIDIA_VISIBLE_DEVICES=all \
+    NVIDIA_DRIVER_CAPABILITIES=graphics,compat32,utility,display \
+    LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu:/usr/lib/i386-linux-gnu:/usr/local/nvidia/lib:/usr/local/nvidia/lib64 \
+    ANDROID_SDK_ROOT=/android/sdk
+WORKDIR /android/sdk
+EXPOSE 8080
+CMD ["/opt/python/bin/python3", "/opt/cwe/agent.py"]

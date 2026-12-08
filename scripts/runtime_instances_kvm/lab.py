@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -192,7 +193,7 @@ def images(a):
         if reg.endswith(".amazonaws.com"):
             subprocess.run([CLI, "login", "-u", "AWS", "--password-stdin", reg], input=tok.encode(), check=True, capture_output=True)
     tag = time.strftime("%Y%m%d%H%M%S")
-    kinds = ["emulator", "builder"] + (["emulator_alt"] if st.get("emulator_alt_base") else [])
+    kinds = ["emulator"] + (["builder"] if st.get("builder_base") else []) + (["emulator_alt"] if st.get("emulator_alt_base") else [])
     for kind in kinds:
         ctx = LAB / f"ctx-{kind}"
         shutil.rmtree(ctx, ignore_errors=True)
@@ -216,7 +217,9 @@ def images(a):
 def runtimes(a):
     st = load()
     _, _, _, ctl, _ = clients(st)
-    specs = {"emulator": ("STANDARD", st["emulator_image"]), "builder": ("STANDARD", st["builder_image"])}
+    specs = {"emulator": ("STANDARD", st["emulator_image"])}
+    if st.get("builder_image"):
+        specs["builder"] = ("STANDARD", st["builder_image"])
     if a.privileged:
         specs["emulator_priv"] = ("PRIVILEGED", st["emulator_image"])
     if a.second_emulator:
@@ -230,6 +233,8 @@ def runtimes(a):
                                                    "operatingSystemConfiguration": {"linux": {"privilegeMode": mode}}},
                     lifecycleConfiguration={"idleRuntimeSessionTimeout": 900, "maxLifetime": 3600},
                     filesystemConfigurations=[{"capacityProviderVolume": {"volumeName": "work", "mountPath": "/mnt/work"}}])
+        if key == "emulator_alt" and st.get("sysimg"):  # slim image: the system image comes from S3 at boot
+            args["environmentVariables"] = {f"CWE_SYSIMG_{k.upper()}": st["sysimg"][k] for k in ("bucket", "key", "sha256")}
         if key in st["runtimes"]:
             ctl.update_agent_runtime(agentRuntimeId=st["runtimes"][key]["id"], **args)
         else:
@@ -277,8 +282,14 @@ def poll(st, runtime, session, action, done, every=5, limit=900, **extra):
 def scenario(a):
     st = load()
     results = {"region": st["region"], "instance_type": st["instance_type"], "emulator_base": st["emulator_base"].split("/")[-1],
-               "builder_base": st["builder_base"].split("/")[-1], "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+               "builder_base": (st.get("builder_base") or "none").split("/")[-1], "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     names = ["kvm", "emulator", "build-test"] if a.name == "all" else [a.name]
+    if "build-test" in names and "builder" not in st.get("runtimes", {}):
+        if a.name == "build-test":
+            sys.exit("no builder runtime: run setup with --builder-base, then images and runtimes")
+        names.remove("build-test")
+        results["skipped"] = ["build-test: no builder runtime (setup without --builder-base)"]
+        say("skipping build-test: no builder runtime")
     rt = "emulator_priv" if a.privileged else ("emulator_alt" if a.alt else "emulator")
     session = a.session or new_session("s")
     results["session"] = "<generated>"
@@ -291,7 +302,11 @@ def scenario(a):
         results["kvmtest"] = invoke(st, rt, "kvmtest", session)["result"]
         say("kvmtest", results["kvmtest"])
     if "emulator" in names or "build-test" in names:
-        results["boot_request"] = invoke(st, rt, "boot", session, variant=a.variant, **({"nofile": a.nofile} if a.nofile else {}))["result"]
+        extra = {"nofile": a.nofile} if a.nofile else {}
+        if rt == "emulator_alt" and st.get("sysimg"):
+            extra["sysimg_url"] = presign_sysimg(st)
+        results["image"] = st[f"{rt}_image" if rt != "emulator_priv" else "emulator_image"].split("/")[-1]
+        results["boot_request"] = invoke(st, rt, "boot", session, variant=a.variant, **extra)["result"]
         s = poll(st, rt, session, "status", lambda r: r.get("boot_sec") or r.get("running") is False, limit=600)
         results["boot"] = s
         say("boot", s)
@@ -334,6 +349,44 @@ def scenario(a):
     say("wrote", out)
     if not a.keep:
         end_session(st, session)
+
+
+def presign_sysimg(st, expires=900):
+    """Short-lived GET URL for the one system-image object; the slim agent accepts nothing else."""
+    s3 = boto3.client("s3", region_name=st["region"], endpoint_url=f"https://s3.{st['region']}.amazonaws.com",
+                      config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
+    return s3.generate_presigned_url("get_object", Params={"Bucket": st["sysimg"]["bucket"], "Key": st["sysimg"]["key"]}, ExpiresIn=expires)
+
+
+ECR_URI = re.compile(r"(\d{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com/([^:@]+)")
+
+
+def ecr_repository_arn(uri):
+    """Repository ARN from a private ECR image URI, with its own account and region; None for other registries."""
+    m = ECR_URI.match(uri)
+    return f"arn:aws:ecr:{m[2]}:{m[1]}:repository/{m[3]}" if m else None
+
+
+def use_images(a):
+    """Use images built elsewhere (slim_build.py on CodeBuild) instead of `images`; grants the execution role pull access."""
+    if bool(a.sysimg_s3) != bool(a.sysimg_sha256):
+        sys.exit("--sysimg-s3 and --sysimg-sha256 go together")
+    st = load()
+    _, _, iam, _, _ = clients(st)
+    st["emulator_image"], st["emulator_alt_image"] = a.emulator, a.emulator_alt
+    st.pop("sysimg", None)  # a new emulator_alt image never inherits the previous image's system-image tarball
+    if a.sysimg_s3:
+        bucket, key = a.sysimg_s3.removeprefix("s3://").split("/", 1)
+        st["sysimg"] = {"bucket": bucket, "key": key, "sha256": a.sysimg_sha256}
+    arns = sorted({arn for arn in map(ecr_repository_arn, (a.emulator, a.emulator_alt)) if arn})
+    if arns:
+        stmts = [{"Effect": "Allow", "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"], "Resource": arns}]
+        exec_role = st["exec_role_arn"].rsplit("/", 1)[1]
+        iam.put_role_policy(RoleName=exec_role, PolicyName="external-images",
+                            PolicyDocument=json.dumps({"Version": "2012-10-17", "Statement": stmts}))
+        time.sleep(10)  # IAM propagation
+    save(st)
+    say("emulator", a.emulator, "emulator_alt", a.emulator_alt, "sysimg", st.get("sysimg"))
 
 
 def end_session(st, session):
@@ -446,7 +499,7 @@ def main():
     s.add_argument("--name", default="cwe-rilab")
     s.add_argument("--instance-type", default="m8i.2xlarge")
     s.add_argument("--emulator-base", required=True, help="emu-docker image URI (API 30 is the verified one)")
-    s.add_argument("--builder-base", required=True, help="Gradle builder image URI (device_agent/Dockerfile.builder)")
+    s.add_argument("--builder-base", help="Gradle builder image URI (device_agent/Dockerfile.builder); omit to skip the builder runtime")
     s.add_argument("--emulator-alt-base", help="optional second emu-docker image (for example API 34), runtime emulator_alt")
     sub.add_parser("images")
     r = sub.add_parser("runtimes")
@@ -466,9 +519,14 @@ def main():
     i.add_argument("--session", required=True)
     i.add_argument("--variant")
     i.add_argument("--job")
+    u = sub.add_parser("use-images", help="use prebuilt images (slim_build.py) for the emulator and emulator_alt runtimes")
+    u.add_argument("--emulator", required=True, help="image URI for the emulator runtime (baseline)")
+    u.add_argument("--emulator-alt", required=True, help="image URI for the emulator_alt runtime (slim)")
+    u.add_argument("--sysimg-s3", help="s3://bucket/key of the system-image tarball the slim image fetches at boot")
+    u.add_argument("--sysimg-sha256", help="SHA-256 of that tarball")
     sub.add_parser("cleanup")
     a = p.parse_args()
-    {"setup": setup, "images": images, "runtimes": runtimes, "scenario": scenario, "invoke": cmd_invoke, "cleanup": cleanup}[a.cmd](a)
+    {"setup": setup, "images": images, "runtimes": runtimes, "scenario": scenario, "invoke": cmd_invoke, "use-images": use_images, "cleanup": cleanup}[a.cmd](a)
 
 
 if __name__ == "__main__":
