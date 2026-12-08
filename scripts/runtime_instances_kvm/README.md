@@ -19,7 +19,7 @@ python scripts/runtime_instances_kvm/lab.py scenario emulator --alt --nofile 655
 python scripts/runtime_instances_kvm/lab.py cleanup
 ```
 
-Slim image (optional): AgentCore Runtime rejects container images over 2048 MB compressed (Service Quotas `L-0A9E32B3`, not adjustable), and the API 30 emu-docker image alone is 1727 MB, 1365 MB of it the Android system image. `Dockerfile.emulator-slim` leaves the system image out (392 MB); it is a zstd tarball in S3 instead, which the agent downloads, checks against a pinned SHA-256 and unpacks onto `/mnt/work` during `boot`. `slim_build.py` builds both variants and the tarball on AWS CodeBuild (`buildspec.slim.yml`), and `lab.py use-images` points the `emulator` and `emulator_alt` runtimes at them instead of `images`. Results: [docs/verification-runtime-instances-slim.md](../../docs/verification-runtime-instances-slim.md).
+Slim image (optional): every new session pulls the agent image again, and 1365 MB of the API 30 emu-docker image's 1727 MB is the Android system image. `Dockerfile.emulator-slim` leaves the system image out (392 MB); it is a zstd tarball in S3 instead, which the agent downloads, checks against a pinned SHA-256 and unpacks onto `/mnt/work` during `boot`. `slim_build.py` builds both variants and the tarball on AWS CodeBuild (`buildspec.slim.yml`), and `lab.py use-images` points the `emulator` and `emulator_alt` runtimes at them instead of `images`. Results: [docs/verification-runtime-instances-slim.md](../../docs/verification-runtime-instances-slim.md).
 
 ```bash
 python scripts/runtime_instances_kvm/slim_build.py setup --region ap-northeast-2   # S3 bucket, ECR repo, IAM role, CodeBuild project

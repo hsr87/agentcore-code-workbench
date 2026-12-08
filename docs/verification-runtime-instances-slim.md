@@ -1,6 +1,8 @@
 # Verification: a slim emulator image for AgentCore Runtime Instances
 
-AgentCore Runtime rejects container images over a fixed compressed size. The Service Quotas entry "Maximum size (in MB) for a Docker image in an AgentCore Runtime" (`L-0A9E32B3`) is 2048 MB and not adjustable, read on 2026-12-08 in us-east-1 and ap-northeast-2; above it `CreateAgentRuntime` and `UpdateAgentRuntime` fail with `ServiceQuotaExceededException: maxImageSizeMb limit exceeded`. The AWS documentation lists 10 GB for platform version V2 on microVMs but does not say that the higher limit applies to the Instances compute type, so this report treats 2048 MB as the limit there. The emulator image used in [verification-runtime-instances.md](verification-runtime-instances.md) fits, but most of it is the Android system image, and a newer API level or a Play Store variant leaves little or no room.
+Every new Runtime Instances session pulls the agent's container image again; [verification-runtime-instances.md](verification-runtime-instances.md) found no image cache across sessions. Most of an emulator image is the Android system image, so its size shows up directly in the time to a usable device, and changing the API level means rebuilding and re-pushing the whole image.
+
+Image size also decides whether a session starts at all, but the limit is not the Service Quotas value. "Maximum size (in MB) for a Docker image in an AgentCore Runtime" (`L-0A9E32B3`) reads 2048 MB, not adjustable, yet on Runtime Instances in Seoul (2026-12-06) a 3.09 GiB compressed image started in every session, an 8.93 GiB image was accepted by `CreateAgentRuntime` but failed at session start (`The agent artifact could not be downloaded`), and a 13.32 GiB image was rejected with `maxImageSizeMb limit exceeded`.
 
 This report measures a slim variant that keeps the system image out of the container and fetches it from S3 at boot. Like the report it extends, it is a measurement, not a supported backend, and it adds to the lab without changing it: the default images and scenarios behave as before.
 
@@ -25,7 +27,7 @@ Layers of the API 30 emu-docker image, read from the registry manifest:
 | NVIDIA cudagl base, X and GL libraries, adb, launch script, AVD | 169 MB |
 | Total | 1727 MB |
 
-The lab adds a standalone CPython and the probe agent on top, so the system image is about 78% of what the quota counts.
+The lab adds a standalone CPython and the probe agent on top, so the system image is about 78% of the compressed image.
 
 ## How the slim image works
 
@@ -37,8 +39,7 @@ The lab adds a standalone CPython and the probe agent on top, so the system imag
 
 | Check | Baseline | Slim |
 |---|---|---|
-| Compressed image size in ECR (what the quota counts) | 1760.3 MB, 20 layers | 392.4 MB, 6 layers |
-| Headroom under 2048 MB | 287.7 MB | 1655.6 MB |
+| Compressed image size in ECR | 1760.3 MB, 20 layers | 392.4 MB, 6 layers |
 | Uncompressed image size | 4.51 GB | 1.04 GB |
 | `CreateAgentRuntime` | accepted | accepted |
 | First invocation of a new session (instance launch, image pull, agent start) | 93.2 s | 53.1 s |
@@ -51,7 +52,7 @@ The lab adds a standalone CPython and the probe agent on top, so the system imag
 
 Per-action latency inside the instance (adb from the agent container to the emulator, 10 calls each, p50): shell 68 and 61 ms, activity launch 137 and 109 ms, UI tree 1.55 and 1.56 s, screenshot 467 and 454 ms for baseline and slim. Tap was noisy on both (p50 0.86 and 1.16 s, p90 1.9 and 3.1 s).
 
-The slim image is smaller and also faster to a usable device. Pulling 1.4 GB less image saved about 40 s, and the S3 download, checksum and unpack cost 9.3 s. Once booted the device behaves the same.
+The slim image reached a usable device about 29 s sooner. Pulling 1.4 GB less image saved about 40 s, and the S3 download, checksum and unpack cost 9.3 s. Once booted the device behaves the same.
 
 The CodeBuild build took 4 min 46 s (pre-build 96 s, build 171 s), so nothing large is pulled to or pushed from a laptop.
 
@@ -59,11 +60,11 @@ The CodeBuild build took 4 min 46 s (pre-build 96 s, build 171 s), so nothing la
 
 - Each image ran once, and only the API 30 image. Install and Espresso were not re-run, because the builder runtime was not created for this test; the emulator, adb and AVD are byte-identical to the baseline image.
 - The system image travels through the NAT gateway like the image layers. An S3 gateway endpoint would remove the NAT processing charge for both.
-- Whether Instances accept images over 2048 MB on platform version V2.
+- Where between 3.09 GiB and 8.93 GiB session start begins to fail, and whether that limit is documented.
 
 ## Implications for this repository
 
-- The 2048 MB quota no longer decides which system image can run. API 34, ATD or Play Store system images should fit the same path, a tarball and its SHA-256 per image with one container image for all of them; none of them was tried here.
+- System images can change without rebuilding the container image: a tarball and its SHA-256 per system image, with one container image for all of them. That also keeps several API levels out of one image, which is how an image reaches the size that fails at session start. API 34, ATD or Play Store system images should fit the same path; none of them was tried here.
 - A Runtime Instances backend in `src/cwe/` would sign the URL in the orchestrator, which already holds AWS credentials, and keep the device agent free of them.
 - Every new session downloads the system image again, because a new session gets a new instance and a new volume. At the measured 480 MB/s that costs seconds, not minutes.
 

@@ -22,6 +22,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -192,7 +193,7 @@ def images(a):
         if reg.endswith(".amazonaws.com"):
             subprocess.run([CLI, "login", "-u", "AWS", "--password-stdin", reg], input=tok.encode(), check=True, capture_output=True)
     tag = time.strftime("%Y%m%d%H%M%S")
-    kinds = ["emulator", "builder"] + (["emulator_alt"] if st.get("emulator_alt_base") else [])
+    kinds = ["emulator"] + (["builder"] if st.get("builder_base") else []) + (["emulator_alt"] if st.get("emulator_alt_base") else [])
     for kind in kinds:
         ctx = LAB / f"ctx-{kind}"
         shutil.rmtree(ctx, ignore_errors=True)
@@ -283,6 +284,12 @@ def scenario(a):
     results = {"region": st["region"], "instance_type": st["instance_type"], "emulator_base": st["emulator_base"].split("/")[-1],
                "builder_base": (st.get("builder_base") or "none").split("/")[-1], "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     names = ["kvm", "emulator", "build-test"] if a.name == "all" else [a.name]
+    if "build-test" in names and "builder" not in st.get("runtimes", {}):
+        if a.name == "build-test":
+            sys.exit("no builder runtime: run setup with --builder-base, then images and runtimes")
+        names.remove("build-test")
+        results["skipped"] = ["build-test: no builder runtime (setup without --builder-base)"]
+        say("skipping build-test: no builder runtime")
     rt = "emulator_priv" if a.privileged else ("emulator_alt" if a.alt else "emulator")
     session = a.session or new_session("s")
     results["session"] = "<generated>"
@@ -351,21 +358,34 @@ def presign_sysimg(st, expires=900):
     return s3.generate_presigned_url("get_object", Params={"Bucket": st["sysimg"]["bucket"], "Key": st["sysimg"]["key"]}, ExpiresIn=expires)
 
 
+ECR_URI = re.compile(r"(\d{12})\.dkr\.ecr\.([a-z0-9-]+)\.amazonaws\.com/([^:@]+)")
+
+
+def ecr_repository_arn(uri):
+    """Repository ARN from a private ECR image URI, with its own account and region; None for other registries."""
+    m = ECR_URI.match(uri)
+    return f"arn:aws:ecr:{m[2]}:{m[1]}:repository/{m[3]}" if m else None
+
+
 def use_images(a):
     """Use images built elsewhere (slim_build.py on CodeBuild) instead of `images`; grants the execution role pull access."""
+    if bool(a.sysimg_s3) != bool(a.sysimg_sha256):
+        sys.exit("--sysimg-s3 and --sysimg-sha256 go together")
     st = load()
     _, _, iam, _, _ = clients(st)
     st["emulator_image"], st["emulator_alt_image"] = a.emulator, a.emulator_alt
-    stmts = [{"Effect": "Allow", "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"],
-              "Resource": sorted({f"arn:aws:ecr:{st['region']}:{st['account']}:repository/{u.split('/', 1)[1].split(':')[0].split('@')[0]}"
-                                  for u in (a.emulator, a.emulator_alt)})}]
+    st.pop("sysimg", None)  # a new emulator_alt image never inherits the previous image's system-image tarball
     if a.sysimg_s3:
         bucket, key = a.sysimg_s3.removeprefix("s3://").split("/", 1)
         st["sysimg"] = {"bucket": bucket, "key": key, "sha256": a.sysimg_sha256}
-    exec_role = st["exec_role_arn"].rsplit("/", 1)[1]
-    iam.put_role_policy(RoleName=exec_role, PolicyName="external-images", PolicyDocument=json.dumps({"Version": "2012-10-17", "Statement": stmts}))
+    arns = sorted({arn for arn in map(ecr_repository_arn, (a.emulator, a.emulator_alt)) if arn})
+    if arns:
+        stmts = [{"Effect": "Allow", "Action": ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"], "Resource": arns}]
+        exec_role = st["exec_role_arn"].rsplit("/", 1)[1]
+        iam.put_role_policy(RoleName=exec_role, PolicyName="external-images",
+                            PolicyDocument=json.dumps({"Version": "2012-10-17", "Statement": stmts}))
+        time.sleep(10)  # IAM propagation
     save(st)
-    time.sleep(10)  # IAM propagation
     say("emulator", a.emulator, "emulator_alt", a.emulator_alt, "sysimg", st.get("sysimg"))
 
 

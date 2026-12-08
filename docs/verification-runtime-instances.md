@@ -60,7 +60,7 @@ Running the same API 34 test as an EKS Pod failed with `ErrImagePull` i/o timeou
 
 ## Slim emulator image (2026-12-08)
 
-AgentCore Runtime caps container images at 2048 MB compressed (Service Quotas `L-0A9E32B3`, not adjustable), and the emulator image above is 1760 MB, mostly the Android system image. A slim variant that fetches the system image from S3 at boot is 392 MB, and from a cold session in Seoul it reached a usable device in about 95 s against about 124 s. Details: [verification-runtime-instances-slim.md](verification-runtime-instances-slim.md).
+Every new session pulls the emulator image again, and 1365 MB of the 1760 MB image above is the Android system image. A slim variant that fetches the system image from S3 at boot is 392 MB, and from a cold session in Seoul it reached a usable device in about 95 s against about 124 s. Details: [verification-runtime-instances-slim.md](verification-runtime-instances-slim.md).
 
 ## Reproduce
 

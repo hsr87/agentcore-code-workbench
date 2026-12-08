@@ -5,16 +5,6 @@
  "privilege_mode": "STANDARD",
  "base_image": "us-docker.pkg.dev/android-emulator-268719/images/30-google-x64@sha256:330ba7f4540c57df47db6eb88cf407e474d28f7711517d23ff8d5f9b0e108108",
  "emulator_params": "-gpu swiftshader_indirect -no-audio -memory 3072",
- "image_quota": {
-  "name": "Maximum size (in MB) for a Docker image in an AgentCore Runtime",
-  "code": "L-0A9E32B3",
-  "value_mb": 2048,
-  "adjustable": false,
-  "regions_checked": [
-   "us-east-1",
-   "ap-northeast-2"
-  ]
- },
  "build": {
   "service": "AWS CodeBuild",
   "compute_type": "BUILD_GENERAL1_LARGE",
@@ -28,15 +18,13 @@
     "uri": "<account>.dkr.ecr.ap-northeast-2.amazonaws.com/<repo>:baseline-20261208103529",
     "digest": "sha256:2d3c2aa27cdc9e4eb602024deb105beeb20e1fa92e32a4ec92d212e95e0db43f",
     "compressed_mb": 1760.3,
-    "layers": 20,
-    "quota_headroom_mb": 287.7
+    "layers": 20
    },
    "slim": {
     "uri": "<account>.dkr.ecr.ap-northeast-2.amazonaws.com/<repo>:slim-20261208103529",
     "digest": "sha256:7a7adb5552a351e4dc13293f4976b1e109c2f04fc7aa1073361b07ba6f9d4db4",
     "compressed_mb": 392.4,
-    "layers": 6,
-    "quota_headroom_mb": 1655.6
+    "layers": 6
    }
   },
   "system_image": {
@@ -118,5 +106,16 @@
    "cpu_model": "Intel(R) Xeon(R) 6975P-C",
    "dev_kvm": "open ok, KVM API 12"
   }
+ },
+ "service_quotas_image_size": {
+  "name": "Maximum size (in MB) for a Docker image in an AgentCore Runtime",
+  "code": "L-0A9E32B3",
+  "value_mb": 2048,
+  "adjustable": false,
+  "regions_checked": [
+   "us-east-1",
+   "ap-northeast-2"
+  ],
+  "note": "Not the effective limit on Runtime Instances: a 3.09 GiB image started, 8.93 GiB failed at session start, 13.32 GiB was rejected (Seoul, 2026-12-06)."
  }
 }

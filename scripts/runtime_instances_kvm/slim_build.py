@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Build the full and the slim emulator probe images on AWS CodeBuild and compare their compressed sizes.
 
-AgentCore Runtime rejects container images over 2048 MB compressed (Service Quotas L-0A9E32B3, not adjustable).
-The API 30 emu-docker image alone is 1727 MB, 1365 MB of it the Android system image. Dockerfile.emulator-slim
-drops that layer; the system image goes to S3 as a zstd tarball for the agent to unpack at boot.
+Every new Runtime Instances session pulls the agent image again, and 1365 MB of the API 30 emu-docker image's
+1727 MB is the Android system image. Dockerfile.emulator-slim drops that layer; the system image goes to S3 as a zstd
+tarball for the agent to fetch and unpack at boot, so it can also change without rebuilding the container image.
 
     python scripts/runtime_instances_kvm/slim_build.py setup --region us-east-1
     python scripts/runtime_instances_kvm/slim_build.py run       # one CodeBuild build: both images + the S3 tarball
@@ -32,7 +32,6 @@ HERE = pathlib.Path(__file__).resolve().parent
 DIR = pathlib.Path(os.environ.get("CWE_SLIM_DIR") or ROOT / ".cwe_data" / "emu-slim")
 STATE = DIR / "state.json"
 CONTEXT_FILES = ("agent.py", "Dockerfile.emulator", "Dockerfile.emulator-slim", "buildspec.slim.yml", "requirements-slim.txt")
-QUOTA_MB = 2048
 SYSIMG_NAME = "30-google-x64"  # matches SYSIMG_NAME in buildspec.slim.yml
 TAGS = {"purpose": "runtime-instances-emu-slim"}
 
@@ -56,8 +55,8 @@ def session(st):
 
 def setup(a):
     st = load()
-    if st.get("project"):
-        sys.exit(f"state exists ({STATE}); run cleanup first")
+    if any(st.get(k) for k in ("bucket", "repo_name", "role", "project")):  # also after a partial setup
+        sys.exit(f"state exists ({STATE}); run cleanup first, which removes whatever setup created")
     s = boto3.Session(region_name=a.region)
     acct = s.client("sts").get_caller_identity()["Account"]
     sfx = uuid.uuid4().hex[:6]
@@ -168,7 +167,7 @@ def report(a, tag=None):
     s = session(st)
     tag = tag or st["builds"][-1]["tag"]
     ecr = s.client("ecr")
-    out = {"region": st["region"], "tag": tag, "quota_mb": QUOTA_MB, "images": {}}
+    out = {"region": st["region"], "tag": tag, "images": {}}
     for kind in ("baseline", "slim"):
         d = ecr.describe_images(repositoryName=st["repo_name"], imageIds=[{"imageTag": f"{kind}-{tag}"}])["imageDetails"][0]
         layers = ecr.batch_get_image(repositoryName=st["repo_name"], imageIds=[{"imageTag": f"{kind}-{tag}"}],
@@ -177,7 +176,7 @@ def report(a, tag=None):
         n_layers = len(json.loads(layers["imageManifest"]).get("layers", []))
         mb = round(d["imageSizeInBytes"] / 2**20, 1)
         out["images"][kind] = {"uri": f"{st['repo']}:{kind}-{tag}", "digest": d["imageDigest"], "compressed_mb": mb,
-                               "layers": n_layers, "quota_headroom_mb": round(QUOTA_MB - mb, 1)}
+                               "layers": n_layers}
     key = f"sysimg/{SYSIMG_NAME}/{tag}/sysimg.tar.zst"
     s3 = s.client("s3")
     try:

@@ -1,8 +1,9 @@
 # Slim probe image for Runtime Instances: the emu-docker emulator image WITHOUT the Android system image.
 # The system image (1365 MB of the API 30 image's 1727 MB compressed) is shipped separately, as a tarball in S3, and
-# is unpacked onto the capacity-provider volume at boot, so the container stays far below the 2048 MB image quota
-# (L-0A9E32B3). The full image's filesystem is copied minus /android/sdk/system-images/android/* and flattened into one
-# layer, so everything else (emulator, adb, libraries, launch-emulator.sh, /android-home) is byte-identical.
+# is unpacked onto the capacity-provider volume at boot, so a new session pulls a much smaller image and the system
+# image can change without a rebuild. The full image's filesystem is copied minus
+# /android/sdk/system-images/android/* and flattened into one layer, so everything else (emulator, adb, libraries,
+# launch-emulator.sh, /android-home) is byte-identical.
 ARG BASE
 FROM ${BASE} AS full
 RUN rm -rf /android/sdk/system-images/android/* && mkdir -p /android/sdk/system-images/android
